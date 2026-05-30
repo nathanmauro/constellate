@@ -1,0 +1,98 @@
+[
+  {
+    "id": "sample-garden-1",
+    "title": "Vertical herb wall in the kitchen",
+    "spark": "A living wall of basil, mint, and thyme by the window — pick dinner off the wall. Needs a drip line and grow lights for the dark months.",
+    "domain": "Home",
+    "heat": "Warm",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-garden-2",
+    "title": "Drip irrigation on a timer for the raised beds",
+    "spark": "Stop hand-watering. Run a drip line off the spigot, put it on a cheap timer, and never lose tomatoes to a forgotten weekend again.",
+    "domain": "Home",
+    "heat": "Hot",
+    "status": "Cooking"
+  },
+  {
+    "id": "sample-garden-3",
+    "title": "A compost bin that actually doesn't smell",
+    "spark": "Tumbler design with good airflow and a carbon-rich brown layer. The kitchen scraps habit only sticks if the bin isn't gross.",
+    "domain": "Home",
+    "heat": "Cold",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-music-1",
+    "title": "Learn jazz piano comping by ear",
+    "spark": "Stop reading every voicing. Train the ear to hear a ii-V-I and just play it. Shell voicings first, then extensions.",
+    "domain": "Music",
+    "heat": "Hot",
+    "status": "Cooking"
+  },
+  {
+    "id": "sample-music-2",
+    "title": "Practice routine: scales, then repertoire",
+    "spark": "Twenty minutes of technique, twenty minutes of a real tune. Consistency beats marathon sessions — a daily half hour compounds.",
+    "domain": "Music",
+    "heat": "Warm",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-music-3",
+    "title": "Transcribe one solo a week",
+    "spark": "Pick a short solo, learn it note for note by ear, steal the vocabulary. A year of this is fifty-two players living in your hands.",
+    "domain": "Music",
+    "heat": "Warm",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-writing-1",
+    "title": "Morning pages before email",
+    "spark": "Three longhand pages first thing, before the inbox hijacks the day. Not for anyone to read — just to clear the channel.",
+    "domain": "Writing",
+    "heat": "Hot",
+    "status": "Cooking"
+  },
+  {
+    "id": "sample-writing-2",
+    "title": "A weekly essay newsletter",
+    "spark": "One short essay a week on whatever I actually learned. Publishing a deadline is the only thing that turns notes into thinking.",
+    "domain": "Writing",
+    "heat": "Warm",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-writing-3",
+    "title": "Keep a commonplace book",
+    "spark": "A single running file of quotes, passages, and lines worth keeping. Re-reading it is a conversation with everything I've read.",
+    "domain": "Writing",
+    "heat": "Cold",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-tech-1",
+    "title": "Self-hosted photo backup off the cloud",
+    "spark": "Own the photos. A box at home that syncs from every phone, with offsite encrypted copies — no subscription, no scanning.",
+    "domain": "Tech",
+    "heat": "Warm",
+    "status": "Cooking"
+  },
+  {
+    "id": "sample-tech-2",
+    "title": "Whole-home audio from a single Pi",
+    "spark": "One little server streaming synced audio to speakers in every room. Cheap, open, and no account required to play a song.",
+    "domain": "Tech",
+    "heat": "Cold",
+    "status": "Raw"
+  },
+  {
+    "id": "sample-tech-3",
+    "title": "E-ink dashboard by the front door",
+    "spark": "A low-power screen that shows the day at a glance — weather, calendar, transit, the one thing I must not forget. Glance and go.",
+    "domain": "Tech",
+    "heat": "Warm",
+    "status": "Raw"
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "name": "constellate",
+  "version": "0.1.0",
+  "description": "A living semantic map of your ideas — local embeddings place the stars, Claude names the threads and proposes the mashups.",
+  "type": "module",
+  "bin": {
+    "constellate": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "server.mjs",
+    "public/",
+    "data/ideas.sample.json"
+  ],
+  "keywords": [
+    "ideas",
+    "knowledge-graph",
+    "embeddings",
+    "visualization",
+    "d3",
+    "ollama",
+    "claude",
+    "thinking-tools",
+    "second-brain",
+    "constellation"
+  ],
+  "author": "Nathan Mauro",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nathanmauro/constellate.git"
+  },
+  "homepage": "https://github.com/nathanmauro/constellate#readme"
+}

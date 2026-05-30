@@ -1,0 +1,17 @@
+# Your private idea bucket — never committed. The repo ships ideas.sample.json.
+data/ideas.json
+
+# Local runtime state: embedding cache + live captures.
+state/*
+!state/.gitignore
+
+# Node
+node_modules/
+npm-debug.log*
+.npm
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

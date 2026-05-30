@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>thought constellation</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  :root {
+    --bg0: #07080f; --bg1: #0d1020; --ink: #e9ecf5; --dim: #8891ad;
+    --line: rgba(150,170,220,.16);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, "Inter", system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  .bggrad { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(1200px 800px at 50% 38%, #141a33 0%, var(--bg1) 42%, var(--bg0) 100%); }
+
+  header { position: fixed; top: 22px; left: 26px; z-index: 5; pointer-events: none; }
+  header h1 { font-size: 15px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+    margin: 0; color: var(--ink); }
+  header .sub { font-size: 12.5px; color: var(--dim); margin-top: 5px; letter-spacing: .02em; }
+
+  .legend { position: fixed; top: 22px; right: 26px; z-index: 5; text-align: right;
+    font-size: 12px; color: var(--dim); line-height: 1.9; pointer-events: none; }
+  .legend .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-left: 8px; vertical-align: middle; box-shadow: 0 0 8px currentColor; }
+
+  /* hover detail */
+  #detail { position: fixed; left: 26px; bottom: 92px; max-width: 360px; z-index: 6;
+    background: rgba(13,16,32,.82); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; backdrop-filter: blur(14px); opacity: 0; transform: translateY(8px);
+    transition: opacity .18s, transform .18s; pointer-events: none; }
+  #detail.on { opacity: 1; transform: translateY(0); }
+  #detail .t { font-size: 14.5px; font-weight: 600; margin-bottom: 7px; }
+  #detail .s { font-size: 12.5px; color: var(--dim); line-height: 1.55; }
+  #detail .meta { margin-top: 10px; font-size: 11px; color: var(--dim); letter-spacing: .04em;
+    text-transform: uppercase; }
+
+  /* capture bar */
+  #capture { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 7;
+    display: flex; gap: 10px; align-items: center; width: min(620px, 88vw);
+    background: rgba(13,16,32,.78); border: 1px solid var(--line); border-radius: 16px;
+    padding: 9px 9px 9px 18px; backdrop-filter: blur(16px);
+    box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  #capture input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--ink);
+    font-size: 14.5px; font-family: inherit; }
+  #capture input::placeholder { color: var(--dim); }
+  #capture button { border: 0; cursor: pointer; color: #07080f; font-weight: 600; font-size: 13.5px;
+    padding: 9px 16px; border-radius: 11px; font-family: inherit;
+    background: linear-gradient(180deg, #ffe9a8, #f6c453); }
+  #capture button:disabled { opacity: .5; cursor: default; }
+
+  .node-label { font-size: 11px; fill: var(--ink); paint-order: stroke;
+    stroke: #07080f; stroke-width: 3px; stroke-linejoin: round; pointer-events: none;
+    opacity: .82; }
+  .hint { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%);
+    font-size: 11.5px; color: var(--dim); z-index: 6; opacity: .7; letter-spacing:.03em; }
+
+  /* dream */
+  #dreambtn { position: fixed; left: 26px; bottom: 26px; z-index: 7; cursor: pointer;
+    border: 1px solid rgba(201,139,255,.5); background: rgba(201,139,255,.10); color: #e6d6ff;
+    font-family: inherit; font-size: 13px; font-weight: 600; letter-spacing: .06em;
+    padding: 11px 18px; border-radius: 13px; backdrop-filter: blur(14px);
+    box-shadow: 0 0 24px rgba(201,139,255,.18); transition: background .15s, box-shadow .15s; }
+  #dreambtn:hover { background: rgba(201,139,255,.18); box-shadow: 0 0 34px rgba(201,139,255,.30); }
+  #dreambtn:disabled { opacity: .6; cursor: default; }
+
+  #dreampanel { position: fixed; right: 22px; top: 70px; width: 320px; max-height: 76vh; overflow-y: auto;
+    z-index: 6; background: rgba(13,16,32,.85); border: 1px solid rgba(201,139,255,.22);
+    border-radius: 16px; padding: 16px 18px; backdrop-filter: blur(16px);
+    opacity: 0; transform: translateX(12px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  #dreampanel.on { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  #dreampanel h2 { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #c98bff;
+    margin: 2px 0 12px; }
+  #dreampanel .grp { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim);
+    margin: 16px 0 8px; }
+  #dreampanel .grp:first-of-type { margin-top: 4px; }
+  #dreampanel .it { margin-bottom: 11px; }
+  #dreampanel .it .n { font-size: 13px; font-weight: 600; color: var(--ink); }
+  #dreampanel .it .d { font-size: 12px; color: var(--dim); line-height: 1.5; margin-top: 3px; }
+  #dreampanel .it .pair { font-size: 11px; color: #c9a8ff; margin-top: 3px; }
+  #dreampanel .close { position: absolute; top: 12px; right: 14px; cursor: pointer; color: var(--dim);
+    font-size: 16px; line-height: 1; }
+  .mashup-label { font-size: 10.5px; fill: #e6d6ff; paint-order: stroke; stroke: #07080f;
+    stroke-width: 3px; stroke-linejoin: round; pointer-events: none; opacity: .9; text-anchor: middle; }
+</style>
+</head>
+<body>
+<div class="bggrad"></div>
+<svg id="stage"></svg>
+<header>
+  <h1>Thought Constellation</h1>
+  <div class="sub" id="count">loading…</div>
+</header>
+<div class="legend" id="legend"></div>
+<div id="detail"><div class="t"></div><div class="s"></div><div class="meta"></div></div>
+<div class="hint">type a spark below — it finds its kin</div>
+<button id="dreambtn">✦ dream</button>
+<div id="dreampanel"><span class="close" onclick="closeDream()">×</span>
+  <h2>Dream pass</h2><div id="dreambody"></div></div>
+<form id="capture" onsubmit="return false">
+  <input id="cap-in" placeholder="a half-formed thought…" autocomplete="off" />
+  <button id="cap-go">add star</button>
+</form>
+
+<script>
+const CLUSTER_COLOR = ["#f6c453","#5ad1e6","#c98bff","#7ee0a8","#ff8b73","#9db4ff"];
+const HEAT_R = { Hot: 13, Warm: 9.5, Cold: 7 };
+
+const svg = d3.select("#stage");
+let W = innerWidth, H = innerHeight;
+svg.attr("viewBox", [0,0,W,H]);
+const root = svg.append("g");
+const gHull = root.append("g");
+const gLink = root.append("g").attr("stroke", "var(--line)");
+const gDream = root.append("g");
+const gNode = root.append("g");
+const gLabel = root.append("g");
+
+const zoom = d3.zoom().scaleExtent([0.3, 4]).on("zoom", e => root.attr("transform", e.transform));
+svg.call(zoom);
+
+function fitView(ms=600){
+  if(!nodes.length) return;
+  const xs=nodes.map(n=>n.x), ys=nodes.map(n=>n.y);
+  const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
+  const w=Math.max(maxX-minX,1), h=Math.max(maxY-minY,1), pad=170;
+  const k=Math.max(0.45, Math.min(1.6, Math.min(W/(w+pad), H/(h+pad))));
+  const tx=W/2-k*(minX+maxX)/2, ty=H/2-k*(minY+maxY)/2;
+  svg.transition().duration(ms).call(zoom.transform, d3.zoomIdentity.translate(tx,ty).scale(k));
+}
+
+let sim, nodes = [], links = [];
+const pos = new Map(); // id -> {x,y} preserved across reloads
+let nodeById = new Map();
+let threadNames = new Map(); // cluster -> {name, essence} from Claude
+let dreamMashups = [];       // [{nodes:[nodeRef], name, idea}]
+
+const line = d3.line().curve(d3.curveCatmullRomClosed.alpha(0.6));
+
+function colorFor(d){ return CLUSTER_COLOR[d.cluster % CLUSTER_COLOR.length]; }
+
+function draw() {
+  // links
+  const lk = gLink.selectAll("line").data(links, d => `${idOf(d.source)}-${idOf(d.target)}`);
+  lk.exit().remove();
+  lk.enter().append("line")
+    .attr("stroke-width", d => 0.4 + d.weight * 2.2)
+    .attr("stroke-opacity", d => 0.10 + d.weight * 0.5);
+
+  // nodes
+  const nd = gNode.selectAll("g.node").data(nodes, d => d.id);
+  nd.exit().remove();
+  const nde = nd.enter().append("g").attr("class","node").style("cursor","pointer")
+    .on("mouseenter", (e,d)=>showDetail(d))
+    .on("mouseleave", hideDetail)
+    .on("click", (e,d)=>{ if(d.url) window.open(d.url,"_blank"); })
+    .call(d3.drag()
+      .on("start",(e,d)=>{ if(!e.active) sim.alphaTarget(0.25).restart(); d.fx=d.x; d.fy=d.y; })
+      .on("drag",(e,d)=>{ d.fx=e.x; d.fy=e.y; })
+      .on("end",(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+  nde.append("circle").attr("class","halo");
+  nde.append("circle").attr("class","core");
+
+  gNode.selectAll("g.node").each(function(d){
+    const g = d3.select(this), r = HEAT_R[d.heat] || 9, c = colorFor(d);
+    g.select(".halo").attr("r", r*2.4).attr("fill", c).attr("opacity", d.live?0.30:0.16)
+      .style("filter","blur(7px)");
+    g.select(".core").attr("r", r).attr("fill", c)
+      .attr("stroke", d.live? "#fff" : "rgba(255,255,255,.55)")
+      .attr("stroke-width", d.live? 2 : 1);
+  });
+
+  // labels
+  const lb = gLabel.selectAll("text").data(nodes, d=>d.id);
+  lb.exit().remove();
+  lb.enter().append("text").attr("class","node-label").attr("text-anchor","middle")
+    .merge(lb).text(d => d.title.length>34 ? d.title.slice(0,32)+"…" : d.title);
+}
+
+const idOf = x => typeof x === "object" ? x.id : x;
+
+function ticked() {
+  gLink.selectAll("line")
+    .attr("x1",d=>d.source.x).attr("y1",d=>d.source.y)
+    .attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+  gNode.selectAll("g.node").attr("transform", d=>`translate(${d.x},${d.y})`);
+  gLabel.selectAll("text").attr("x",d=>d.x).attr("y",d=>d.y - (HEAT_R[d.heat]||9) - 6);
+  drawHulls();
+  drawDream();
+}
+
+function drawDream() {
+  // each mashup: a dashed path through its member stars, with a label at the centroid
+  const m = gDream.selectAll("g.mash").data(dreamMashups, d=>d.name);
+  m.exit().remove();
+  const me = m.enter().append("g").attr("class","mash");
+  me.append("path");
+  me.append("text").attr("class","mashup-label");
+  gDream.selectAll("g.mash").each(function(d){
+    const g = d3.select(this);
+    const pts = d.nodes.map(n=>[n.x,n.y]);
+    const cx = d3.mean(pts,p=>p[0]), cy = d3.mean(pts,p=>p[1]);
+    const path = pts.length===2
+      ? `M${pts[0][0]},${pts[0][1]} L${pts[1][0]},${pts[1][1]}`
+      : `M${pts.map(p=>p.join(",")).join(" L")} Z`;
+    g.select("path").attr("d", path).attr("fill","none")
+      .attr("stroke","#c98bff").attr("stroke-width",1.6).attr("stroke-opacity",.85)
+      .attr("stroke-dasharray","2 6").attr("stroke-linecap","round")
+      .style("filter","drop-shadow(0 0 5px rgba(201,139,255,.6))");
+    g.select("text").attr("x",cx).attr("y",cy-6).text("✦ "+d.name);
+  });
+}
+
+function drawHulls() {
+  const byC = d3.group(nodes, d=>d.cluster);
+  const data = [];
+  for (const [c, ns] of byC) {
+    const pts = ns.map(n=>[n.x,n.y]);
+    let poly;
+    if (pts.length >= 3) poly = d3.polygonHull(pts);
+    else if (pts.length === 2) {
+      // thin capsule: offset both points
+      const [a,b]=pts; poly=[[a[0],a[1]-1],[b[0],b[1]-1],[b[0],b[1]+1],[a[0],a[1]+1]];
+    } else continue;
+    if (!poly) continue;
+    // expand around centroid
+    const cx=d3.mean(poly,p=>p[0]), cy=d3.mean(poly,p=>p[1]);
+    const pad = pts.length===2 ? 46 : 40;
+    poly = poly.map(p=>{ const dx=p[0]-cx, dy=p[1]-cy, m=Math.hypot(dx,dy)||1;
+      return [p[0]+dx/m*pad, p[1]+dy/m*pad]; });
+    data.push({c, poly});
+  }
+  const h = gHull.selectAll("path").data(data, d=>d.c);
+  h.exit().remove();
+  h.enter().append("path").merge(h)
+    .attr("d", d=>line(d.poly))
+    .attr("fill", d=>CLUSTER_COLOR[d.c % CLUSTER_COLOR.length])
+    .attr("fill-opacity", 0.07)
+    .attr("stroke", d=>CLUSTER_COLOR[d.c % CLUSTER_COLOR.length])
+    .attr("stroke-opacity", 0.18).attr("stroke-width",1);
+}
+
+function buildSim() {
+  sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d=>d.id).distance(d=>96 + (1-d.weight)*150).strength(d=>0.04+d.weight*0.55))
+    .force("charge", d3.forceManyBody().strength(-680))
+    .force("cluster", clusterForce(0.14))
+    .force("center", d3.forceCenter(W/2, H/2))
+    .force("collide", d3.forceCollide().radius(d=>(HEAT_R[d.heat]||9)+26))
+    .on("tick", ticked)
+    .on("end", ()=>fitView());
+}
+
+// pull same-cluster nodes toward their shared centroid
+function clusterForce(strength){
+  let ns;
+  function force(alpha){
+    const cents = d3.rollup(ns, v=>[d3.mean(v,d=>d.x), d3.mean(v,d=>d.y)], d=>d.cluster);
+    for (const d of ns){ const c=cents.get(d.cluster); if(!c) continue;
+      d.vx += (c[0]-d.x)*strength*alpha; d.vy += (c[1]-d.y)*strength*alpha; }
+  }
+  force.initialize = _ => ns = _;
+  return force;
+}
+
+function applyData(graph, opts={}) {
+  const incoming = graph.nodes.map(n => {
+    const p = pos.get(n.id);
+    return Object.assign(n, p ? {x:p.x, y:p.y} : (opts.spawnId===n.id ? {x:W/2,y:H/2} : {}));
+  });
+  nodes = incoming;
+  nodeById = new Map(nodes.map(n => [n.id, n]));
+  links = graph.links.map(l => ({...l}));
+  // re-resolve mashup endpoints against the new node objects
+  dreamMashups = dreamMashups.map(m => ({...m, nodes: m.ids.map(id => nodeById.get(id)).filter(Boolean)}))
+    .filter(m => m.nodes.length >= 2);
+  renderLegend(graph);
+  document.getElementById("count").textContent =
+    `${nodes.length} thoughts · ${new Set(nodes.map(n=>n.cluster)).size} threads`;
+  if (!sim) buildSim();
+  else { sim.nodes(nodes); sim.force("link").links(links); }
+  draw();
+  sim.alpha(opts.kick ?? 0.7).restart();
+  if (opts.spawnId) pulse(opts.spawnId);
+}
+
+function pulse(id){
+  const g = gNode.selectAll("g.node").filter(d=>d.id===id);
+  g.select(".core").transition().duration(420).attr("stroke-width",6)
+    .transition().duration(900).attr("stroke-width",2);
+}
+
+function renderLegend(graph){
+  const fallback = clusterLabels(graph.nodes);
+  const clusters = [...new Set(graph.nodes.map(n=>n.cluster))].sort((a,b)=>a-b);
+  document.getElementById("legend").innerHTML = clusters.map(c=>{
+    const txt = threadNames.get(c)?.name || fallback.get(c);
+    return `${txt}<span class="sw" style="color:${CLUSTER_COLOR[c%CLUSTER_COLOR.length]}"></span>`;
+  }).join("<br>");
+}
+// label each cluster by the shortest title in it (a rough stand-in for the theme)
+function clusterLabels(ns){
+  const m = new Map();
+  for (const [c, group] of d3.group(ns, d=>d.cluster)){
+    const short = group.slice().sort((a,b)=>a.title.length-b.title.length)[0];
+    m.set(c, short.title.length>22 ? short.title.slice(0,20)+"…" : short.title);
+  }
+  return m;
+}
+
+const detail = document.getElementById("detail");
+function showDetail(d){
+  detail.querySelector(".t").textContent = d.title;
+  detail.querySelector(".s").textContent = d.spark;
+  detail.querySelector(".meta").textContent = `${d.domain} · ${d.heat} · ${d.status}`;
+  detail.classList.add("on");
+}
+function hideDetail(){ detail.classList.remove("on"); }
+
+// preserve positions before reload
+function snapshot(){ for(const n of nodes) pos.set(n.id, {x:n.x, y:n.y}); }
+
+async function load(){
+  const g = await (await fetch("/api/graph")).json();
+  applyData(g, {kick:0.9});
+  if(location.hash==="#dream") setTimeout(()=>dream(), 1400);
+}
+
+const input = document.getElementById("cap-in");
+const btn = document.getElementById("cap-go");
+async function capture(){
+  const text = input.value.trim();
+  if(!text) return;
+  btn.disabled = true; input.disabled = true;
+  snapshot();
+  try{
+    const r = await fetch("/api/capture",{method:"POST",headers:{"content-type":"application/json"},
+      body: JSON.stringify({text})});
+    const { node, graph } = await r.json();
+    input.value = "";
+    applyData(graph, {spawnId: node.id, kick: 0.9});
+  } finally { btn.disabled=false; input.disabled=false; input.focus(); }
+}
+btn.onclick = capture;
+input.addEventListener("keydown", e=>{ if(e.key==="Enter") capture(); });
+
+// ---- Claude dream pass ----
+const dreamBtn = document.getElementById("dreambtn");
+const dreamPanel = document.getElementById("dreampanel");
+window.closeDream = () => dreamPanel.classList.remove("on");
+
+async function dream(){
+  dreamBtn.disabled = true; dreamBtn.textContent = "✦ dreaming…";
+  try{
+    const r = await fetch("/api/dream",{method:"POST"});
+    const { dream, index } = await r.json();
+    if(!dream) throw new Error("no dream");
+    const idx = index || [];
+    // thread names keyed by cluster
+    threadNames = new Map((dream.threads||[]).map(t=>[t.cluster,{name:t.name,essence:t.essence}]));
+    // resolve mashups: dream references idea indices 'i' → map to node ids
+    const iToId = new Map(idx.map(x=>[x.i,x.id]));
+    dreamMashups = (dream.mashups||[]).map(m=>{
+      const ids = m.ids.map(i=>iToId.get(i)).filter(Boolean);
+      return {ids, name:m.name, idea:m.idea, nodes: ids.map(id=>nodeById.get(id)).filter(Boolean)};
+    }).filter(m=>m.nodes.length>=2);
+    renderLegend({nodes});
+    renderDreamPanel(dream, idx);
+    sim.alpha(0.15).restart(); // nudge so labels/edges settle
+  }catch(e){ dreamPanel.classList.add("on");
+    document.getElementById("dreambody").innerHTML =
+      `<div class="it"><div class="d">dream failed: ${e.message}</div></div>`;
+  }finally{ dreamBtn.disabled=false; dreamBtn.textContent="✦ dream"; }
+}
+
+function renderDreamPanel(dream, idx){
+  const title = i => (idx.find(x=>x.i===i)||{}).title || "?";
+  let h = "";
+  if(dream.threads?.length){ h += `<div class="grp">threads named</div>`;
+    for(const t of dream.threads) h += `<div class="it"><div class="n">${t.name}</div><div class="d">${t.essence}</div></div>`; }
+  if(dream.mashups?.length){ h += `<div class="grp">mashups</div>`;
+    for(const m of dream.mashups) h += `<div class="it"><div class="n">✦ ${m.name}</div>`+
+      `<div class="pair">${m.ids.map(title).join(" × ")}</div><div class="d">${m.idea}</div></div>`; }
+  if(dream.graduate?.length){ h += `<div class="grp">ready to graduate</div>`;
+    for(const g of dream.graduate) h += `<div class="it"><div class="n">→ ${title(g.i)}</div><div class="d">${g.why}</div></div>`; }
+  document.getElementById("dreambody").innerHTML = h || `<div class="it"><div class="d">quiet sky.</div></div>`;
+  dreamPanel.classList.add("on");
+}
+dreamBtn.onclick = dream;
+
+addEventListener("resize", ()=>{ W=innerWidth; H=innerHeight; svg.attr("viewBox",[0,0,W,H]);
+  sim.force("center", d3.forceCenter(W/2,H/2)); sim.alpha(0.3).restart(); });
+
+load();
+</script>
+</body>
+</html>
