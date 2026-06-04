@@ -7,7 +7,8 @@
     "constellate": "server.mjs"
   },
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "pull:todoist": "node scripts/pull-todoist.mjs"
   },
   "engines": {
     "node": ">=18"

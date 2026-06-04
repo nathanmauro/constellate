@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.nathan.constellate-todoist-pull</string>
+
+    <!-- Mirror Todoist "Idea Cooker" tasks into constellate as live stars.
+         One-way (Todoist is source of truth), idempotent (dedups by task id
+         and text). Same shape as com.nathan.logseq-notion-sync.
+         Install: cp this into ~/Library/LaunchAgents/ then launchctl bootstrap. -->
+    <key>ProgramArguments</key>
+    <array>
+        <!-- node is nvm-pinned; if you upgrade node, update this path
+             (readlink -f "$(which node)") and reload the agent. -->
+        <string>/Users/nathan/.nvm/versions/node/v26.1.0/bin/node</string>
+        <string>/Users/nathan/Developer/proj/constellate/scripts/pull-todoist.mjs</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/nathan/Developer/proj/constellate</string>
+
+    <!-- 900 seconds = 15 minutes -->
+    <key>StartInterval</key>
+    <integer>900</integer>
+
+    <!-- Run once shortly after load -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/nathan/Library/Logs/constellate-todoist-pull.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/nathan/Library/Logs/constellate-todoist-pull.log</string>
+
+    <!-- Todoist token resolved from the macOS login keychain
+         (security find-generic-password -a todoist -s todo-cli -w),
+         the same item the `todo` CLI reads. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/nathan/.nvm/versions/node/v26.1.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
