@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>orbit · constellate</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  :root {
+    --bg0:#07080f; --bg1:#0d1020; --ink:#e9ecf5; --dim:#8891ad; --line:rgba(150,170,220,.16);
+    --gold:#f6c453; --ice:#5ad1e6; --green:#7ee0a8; --violet:#c98bff; --rose:#ff9bb3; --ember:#ff6b4a; --grey:#8891ad; --voice:#fff1c9;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg0); color:var(--ink); overflow:hidden;
+    font-family: ui-sans-serif,-apple-system,"Inter",system-ui,sans-serif; }
+  #stage { position:fixed; inset:0; }
+  .bggrad { position:fixed; inset:0; pointer-events:none;
+    background: radial-gradient(1200px 800px at 50% 40%, #131a33 0%, var(--bg1) 45%, var(--bg0) 100%); }
+  header { position:fixed; top:22px; left:26px; z-index:5; pointer-events:none; }
+  header h1 { font-size:15px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin:0; }
+  header h1 a { color:var(--dim); text-decoration:none; pointer-events:auto; font-weight:500; }
+  header h1 a:hover { color:var(--ink); }
+  header .sub { font-size:12.5px; color:var(--dim); margin-top:5px; letter-spacing:.02em; }
+  header .sub b { color:var(--ink); font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:middle; box-shadow:0 0 8px currentColor; }
+  .legend { position:fixed; top:22px; right:26px; z-index:5; text-align:right; font-size:11.5px; color:var(--dim); line-height:1.85; pointer-events:none; }
+  .legend .sw { display:inline-block; width:9px; height:9px; border-radius:50%; margin-left:8px; vertical-align:middle; box-shadow:0 0 8px currentColor; }
+  .legend .sw.ring { background:transparent; border:2px solid currentColor; width:7px; height:7px; }
+
+  /* panel */
+  #panel { position:fixed; right:22px; top:190px; bottom:96px; width:340px; z-index:6; display:flex; flex-direction:column;
+    background:rgba(13,16,32,.82); border:1px solid var(--line); border-radius:16px; backdrop-filter:blur(16px); overflow:hidden; }
+  #panel .tabs { display:flex; gap:2px; padding:10px 12px 0; }
+  #panel .tabs button { flex:1; background:transparent; border:0; color:var(--dim); font:inherit; font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    padding:8px 4px; cursor:pointer; border-bottom:1px solid transparent; }
+  #panel .tabs button.on { color:var(--ink); border-bottom-color:var(--gold); }
+  #panel .body { overflow-y:auto; padding:10px 14px 14px; flex:1; }
+  .row { padding:8px 8px; border-radius:10px; cursor:pointer; margin-bottom:2px; }
+  .row:hover, .row.sel { background:rgba(255,255,255,.05); }
+  .row .t { font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .row .t .proj { color:var(--dim); font-weight:500; font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+  .row .d { font-size:11.5px; color:var(--dim); margin-top:3px; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .k { display:inline-block; font-size:10px; letter-spacing:.1em; text-transform:uppercase; padding:1px 6px; border-radius:6px; margin-left:auto; }
+  .beat { padding:6px 8px; border-left:2px solid var(--grey); margin:0 0 6px 6px; font-size:11.5px; line-height:1.45; color:var(--dim); cursor:pointer; }
+  .beat:hover { color:var(--ink); background:rgba(255,255,255,.04); }
+  .beat .tm { font-variant-numeric:tabular-nums; color:var(--dim); margin-right:8px; font-size:10.5px; }
+  .beat .ph { font-size:10px; letter-spacing:.1em; text-transform:uppercase; margin-right:8px; }
+  .beat.human { color:var(--ink); }
+  .beat .src { color:var(--dim); font-size:10px; letter-spacing:.06em; text-transform:uppercase; margin-right:8px; }
+  .empty { color:var(--dim); font-size:12px; padding:16px 8px; line-height:1.5; }
+  .stream { padding:8px; border-radius:10px; margin-bottom:6px; border:1px solid var(--line); }
+  .stream .t { font-size:12.5px; font-weight:600; display:flex; gap:8px; align-items:center; }
+  .stream .d { font-size:11px; color:var(--dim); margin-top:3px; }
+  .stream button { background:transparent; border:1px solid var(--line); color:var(--dim); font:inherit; font-size:10.5px; padding:2px 8px; border-radius:6px; cursor:pointer; margin-left:auto; }
+  .stream button:hover { color:var(--ink); }
+  .back { position:absolute; left:14px; bottom:14px; font-size:11px; color:var(--dim); cursor:pointer; background:rgba(13,16,32,.9); border:1px solid var(--line); padding:5px 10px; border-radius:8px; }
+  .back:hover { color:var(--ink); }
+
+  /* hover card */
+  #card { position:fixed; left:26px; bottom:96px; max-width:380px; z-index:7; background:rgba(13,16,32,.86); border:1px solid var(--line); border-radius:14px;
+    padding:14px 16px; backdrop-filter:blur(14px); opacity:0; transform:translateY(8px); transition:opacity .16s, transform .16s; pointer-events:none; }
+  #card.on { opacity:1; transform:translateY(0); }
+  #card .t { font-size:13.5px; font-weight:600; margin-bottom:6px; display:flex; gap:8px; align-items:center; }
+  #card .s { font-size:12px; color:var(--dim); line-height:1.5; white-space:pre-wrap; max-height:150px; overflow:hidden; }
+  #card .meta { margin-top:8px; font-size:10.5px; color:var(--dim); letter-spacing:.06em; text-transform:uppercase; }
+
+  /* bottom bar */
+  #bar { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); z-index:7; display:flex; gap:6px; align-items:center;
+    background:rgba(13,16,32,.78); border:1px solid var(--line); border-radius:16px; padding:8px 10px; backdrop-filter:blur(16px); box-shadow:0 12px 40px rgba(0,0,0,.45); }
+  #bar button { background:transparent; border:0; color:var(--dim); font:inherit; font-size:12px; padding:7px 12px; border-radius:10px; cursor:pointer; letter-spacing:.04em; }
+  #bar button.on { background:rgba(255,255,255,.08); color:var(--ink); }
+  #bar button.now { color:#07080f; font-weight:600; background:linear-gradient(180deg,#ffe9a8,#f6c453); }
+  #bar .sep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+  #bar button.braid { color:#e6d6ff; border:1px solid rgba(201,139,255,.5); background:rgba(201,139,255,.10); }
+  #bar button.braid:disabled { opacity:.35; border-color:var(--line); color:var(--dim); background:transparent; cursor:default; }
+  .hint { position:fixed; left:50%; bottom:74px; transform:translateX(-50%); font-size:11px; color:var(--dim); z-index:6; opacity:.7; letter-spacing:.03em; pointer-events:none; }
+
+  .star-label { font-size:10.5px; fill:var(--dim); paint-order:stroke; stroke:#07080f; stroke-width:3px; stroke-linejoin:round; pointer-events:none; opacity:.6; }
+  .body-label { font-size:11.5px; fill:var(--ink); paint-order:stroke; stroke:#07080f; stroke-width:3.5px; stroke-linejoin:round; pointer-events:none; font-weight:600; }
+  .body-sub { font-size:9.5px; fill:var(--dim); paint-order:stroke; stroke:#07080f; stroke-width:3px; letter-spacing:.08em; text-transform:uppercase; pointer-events:none; }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation:none !important; } }
+  @keyframes pulse { 0%{opacity:.35} 50%{opacity:.9} 100%{opacity:.35} }
+  .pulse { animation:pulse 1.6s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<div class="bggrad"></div>
+<svg id="stage">
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="bridge" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+</svg>
+<header>
+  <h1>Orbit <a href="/">· sky ↗</a></h1>
+  <div class="sub" id="status">connecting…</div>
+</header>
+<div class="legend" id="legend"></div>
+<div id="panel">
+  <div class="tabs"><button class="on" data-tab="bodies">bodies</button><button data-tab="river">river</button><button data-tab="streams">streams</button></div>
+  <div class="body" id="pbody"></div>
+</div>
+<div id="card"><div class="t"></div><div class="s"></div><div class="meta"></div></div>
+<div class="hint" id="hint">hover a comet · click to focus · click two, then braid · click a glow to braid its pair</div>
+<div id="bar">
+  <button data-win="15" class="on">15 m</button><button data-win="60">1 h</button><button data-win="240">4 h</button><button data-win="today">today</button>
+  <span class="sep"></span>
+  <button id="now" class="now" style="display:none">back to now</button>
+  <button id="follow" class="on">following</button>
+  <span class="sep"></span>
+  <button id="braidbtn" class="braid" disabled>✦ braid</button>
+</div>
+
+<script>
+// ---------- palette ----------
+const PHASE = { conversing:"#fff1c9", exploring:"#5ad1e6", building:"#f6c453", verifying:"#7ee0a8", deciding:"#c98bff", handing_off:"#ff9bb3", blocked:"#ff6b4a" };
+const GREY = "#8891ad", VOICE = "#fff1c9";
+const CLUSTER_COLOR = ["#f6c453","#5ad1e6","#c98bff","#7ee0a8","#ff8b73","#9db4ff"];
+const BRAID_COLOR = ["#c98bff","#5ad1e6","#7ee0a8","#ff9bb3","#f6c453","#9db4ff"];
+const HEAT_R = { Hot: 9, Warm: 7, Cold: 5.5 };
+const phaseColor = (b) => (b.voice && b.judgment?.human === 1) ? VOICE : (PHASE[b.judgment?.phase] || GREY);
+
+// ---------- state ----------
+let W = innerWidth, H = innerHeight;
+const svg = d3.select("#stage").attr("viewBox", [0,0,W,H]);
+const root = svg.append("g");
+const gHull = root.append("g"), gSLink = root.append("g").attr("stroke","var(--line)"), gStar = root.append("g"), gSLabel = root.append("g");
+const gHorizon = root.append("g"), gLineage = root.append("g"), gBridge = root.append("g"), gTail = root.append("g"), gBody = root.append("g"), gBLabel = root.append("g");
+const zoom = d3.zoom().scaleExtent([0.25, 4]).on("zoom", e => { root.attr("transform", e.transform); if (e.sourceEvent) pauseFollow(); });
+svg.call(zoom).on("dblclick.zoom", null);
+
+let stars = [], slinks = [], sim = null, starById = new Map();
+const bodies = new Map(), beats = new Map(), resonances = new Map(), braids = new Map();
+let status = {}, windowMin = 15, follow = true, pendingNew = 0, focus = null, selected = new Set(), tab = "bodies", hover = null;
+const headPos = new Map(); // bodyId -> smoothed {x,y}
+
+// ---------- stars (the sky, dimmed) ----------
+const line = d3.line().curve(d3.curveCatmullRomClosed.alpha(0.6));
+const tailLine = d3.line().x(p=>p.x).y(p=>p.y).curve(d3.curveCardinal.tension(0.75));
+function starColor(d){ return CLUSTER_COLOR[d.cluster % CLUSTER_COLOR.length]; }
+async function loadStars(){
+  const g = await (await fetch("/api/graph")).json();
+  stars = g.nodes.map(n => ({...n})); slinks = g.links.map(l => ({...l}));
+  starById = new Map(stars.map(s => [s.id, s]));
+  sim = d3.forceSimulation(stars)
+    .force("link", d3.forceLink(slinks).id(d=>d.id).distance(d=>90+(1-d.weight)*140).strength(d=>0.04+d.weight*0.5))
+    .force("charge", d3.forceManyBody().strength(-520))
+    .force("cluster", clusterForce(0.14))
+    .force("center", d3.forceCenter(W/2 - 120, H/2))
+    .force("collide", d3.forceCollide().radius(d=>(HEAT_R[d.heat]||7)+22))
+    .on("tick", tick);
+  drawStars();
+}
+function clusterForce(strength){ let ns; function force(alpha){ const cents = d3.rollup(ns, v=>[d3.mean(v,d=>d.x), d3.mean(v,d=>d.y)], d=>d.cluster);
+  for (const d of ns){ const c=cents.get(d.cluster); if(!c) continue; d.vx += (c[0]-d.x)*strength*alpha; d.vy += (c[1]-d.y)*strength*alpha; } }
+  force.initialize = _ => ns = _; return force; }
+function drawStars(){
+  gSLink.selectAll("line").data(slinks).join("line").attr("stroke-width", d=>0.3+d.weight*1.6).attr("stroke-opacity", d=>0.06+d.weight*0.3);
+  const s = gStar.selectAll("g.star").data(stars, d=>d.id).join(enter => { const g = enter.append("g").attr("class","star").style("cursor","grab")
+      .on("mouseenter",(e,d)=>showCard({title:d.title, text:d.spark, meta:`idea · ${d.domain||""} · ${d.heat}`, color: starColor(d)}))
+      .on("mouseleave", hideCard)
+      .call(d3.drag().on("start",(e,d)=>{ if(!e.active) sim.alphaTarget(0.2).restart(); d.fx=d.x; d.fy=d.y; pauseFollow(); })
+        .on("drag",(e,d)=>{ d.fx=e.x; d.fy=e.y; }).on("end",(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+    g.append("circle").attr("class","halo").style("filter","url(#soft)"); g.append("circle").attr("class","core"); return g; });
+  s.select(".halo").attr("r", d=>(HEAT_R[d.heat]||7)*2).attr("fill", starColor).attr("opacity", .10);
+  s.select(".core").attr("r", d=>HEAT_R[d.heat]||7).attr("fill", starColor).attr("opacity", .55).attr("stroke","rgba(255,255,255,.35)").attr("stroke-width",.8);
+  gSLabel.selectAll("text").data(stars, d=>d.id).join("text").attr("class","star-label").attr("text-anchor","middle").text(d=>d.title.length>26?d.title.slice(0,24)+"…":d.title);
+}
+function drawHulls(){
+  const data = [];
+  for (const [c, ns] of d3.group(stars, d=>d.cluster)) { const pts = ns.map(n=>[n.x,n.y]); let poly = pts.length>=3 ? d3.polygonHull(pts) : null; if(!poly) continue;
+    const cx=d3.mean(poly,p=>p[0]), cy=d3.mean(poly,p=>p[1]); poly = poly.map(p=>{ const dx=p[0]-cx, dy=p[1]-cy, m=Math.hypot(dx,dy)||1; return [p[0]+dx/m*36, p[1]+dy/m*36]; }); data.push({c, poly}); }
+  gHull.selectAll("path").data(data, d=>d.c).join("path").attr("d", d=>line(d.poly)).attr("fill", d=>CLUSTER_COLOR[d.c%CLUSTER_COLOR.length]).attr("fill-opacity", .045).attr("stroke", d=>CLUSTER_COLOR[d.c%CLUSTER_COLOR.length]).attr("stroke-opacity", .12);
+}
+
+// ---------- placement ----------
+function skyCenter(){ if(!stars.length) return {x:W/2, y:H/2, r:220}; const cx=d3.mean(stars,s=>s.x), cy=d3.mean(stars,s=>s.y); const r=d3.max(stars,s=>Math.hypot(s.x-cx,s.y-cy))||220; return {x:cx,y:cy,r}; }
+function beatPos(b){
+  const p = b.place; if(!p) return null;
+  if (p.anchors) { let x=0,y=0,wsum=0; for (const a of p.anchors){ const s=starById.get(a.star); if(!s||s.x==null) continue; x+=s.x*a.w; y+=s.y*a.w; wsum+=a.w; } if(!wsum) return null; return {x:x/wsum, y:y/wsum}; }
+  const c = skyCenter(); const R = c.r + 150; return { x: c.x + Math.cos(p.horizon)*R, y: c.y + Math.sin(p.horizon)*R };
+}
+const jitter = (id) => { let h=0; for (const ch of id) h=(h*31+ch.charCodeAt(0))>>>0; return { x: ((h%97)/97-0.5)*26, y: (((h>>7)%89)/89-0.5)*26 }; };
+function windowStart(){ if (windowMin==="today"){ const d=new Date(); d.setHours(0,0,0,0); return +d; } return Date.now()-windowMin*60000; }
+function bodyBeats(b){ const t0 = windowStart(); return b.beatIds.map(id=>beats.get(id)).filter(x=>x && x.t1>=t0); }
+function visibleBodies(){ const t0 = windowStart(); return [...bodies.values()].filter(b=>!b.mergedInto && (Date.parse(b.lastAt||b.startedAt)>=t0 || b.beatIds.some(id=>beats.get(id)?.t1>=t0))); }
+const isActive = (b) => b.alive && Date.now()-Date.parse(b.lastAt||0) < 15*60000;
+// an ember: a session that only flickered (ended, a beat or two) — drawn small and faint, unlabeled unless focused
+const isEmber = (b) => !isActive(b) && b.beatIds.length <= 2 && !b.parent;
+
+function resolvePositions(){
+  // A body's position is an exponential drift over its beats' anchored positions, so the comet
+  // glides toward what it is doing instead of teleporting between kin stars; the tail is that drift.
+  for (const b of visibleBodies()){
+    const bs = bodyBeats(b).slice(-14); const j = jitter(b.id);
+    let cur = null; const trail = [];
+    for (const x of bs){ const p = beatPos(x); if (!p) continue; const t = {x:p.x+j.x, y:p.y+j.y};
+      cur = cur ? { x: cur.x + (t.x-cur.x)*0.42, y: cur.y + (t.y-cur.y)*0.42 } : t; trail.push({ x:cur.x, y:cur.y, beat:x }); }
+    b._trail = trail;
+    let target = cur;
+    if (!target && b.parent && bodies.get(b.parent)?._head) { const ph = bodies.get(b.parent)._head; const a = (hash01(b.id))*Math.PI*2; target = { x: ph.x+Math.cos(a)*54, y: ph.y+Math.sin(a)*54 }; }
+    if (!target) { const c = skyCenter(); const a = hash01(b.id)*Math.PI*2; target = { x:c.x+Math.cos(a)*(c.r+150), y:c.y+Math.sin(a)*(c.r+150) }; }
+    const prev = headPos.get(b.id) || target; const k = 0.18;
+    const h = { x: prev.x + (target.x-prev.x)*k, y: prev.y + (target.y-prev.y)*k }; headPos.set(b.id, h); b._head = h;
+  }
+}
+const hash01 = (id) => { let h=0; for (const ch of id) h=(h*33+ch.charCodeAt(0))>>>0; return (h%1000)/1000; };
+
+// ---------- drawing bodies ----------
+function bodyRadius(b){ const head = beats.get(b.head); const sal = head?.judgment?.salience ?? 0.6; return isEmber(b) ? 3.5 : (b.voice ? 9 : 6) + sal*3.2 + (b.parent ? -1.5 : 0); }
+function bodyColor(b){ const head = beats.get(b.head); return head ? phaseColor(head) : GREY; }
+function bodyLabel(b){ const t = (b.title||b.project||b.id).replace(/^Session\s+/,""); return t.length>34 ? t.slice(0,32)+"…" : t; }
+function draw(){
+  resolvePositions();
+  const vis = visibleBodies();
+  const focusSet = focus ? new Set([focus, ...lineageOf(focus), ...(bodies.get(focus)?.braid ? braids.get(bodies.get(focus).braid)?.members||[] : [])]) : null;
+  const dimmed = (id) => focusSet && !focusSet.has(id);
+  // horizon ring
+  const c = skyCenter();
+  gHorizon.selectAll("circle").data([c]).join("circle").attr("cx",d=>d.x).attr("cy",d=>d.y).attr("r",d=>d.r+150).attr("fill","none").attr("stroke","rgba(150,170,220,.10)").attr("stroke-dasharray","2 8");
+  // lineage arcs
+  const arcs = vis.filter(b=>b.parent && bodies.get(b.parent)?._head).map(b=>({id:b.id, a:bodies.get(b.parent)._head, b:b._head, type:b.linkType, alive:isActive(b), dim: dimmed(b.id)}));
+  gLineage.selectAll("path").data(arcs, d=>d.id).join("path")
+    .attr("d", d=>{ const mx=(d.a.x+d.b.x)/2, my=(d.a.y+d.b.y)/2, dx=d.b.x-d.a.x, dy=d.b.y-d.a.y; return `M${d.a.x},${d.a.y} Q${mx-dy*0.18},${my+dx*0.18} ${d.b.x},${d.b.y}`; })
+    .attr("fill","none").attr("stroke", d=>d.type==="continued" ? "#c98bff" : "rgba(233,236,245,.55)").attr("stroke-width", 1.1)
+    .attr("stroke-dasharray", d=>d.type==="continued" ? "3 6" : (d.alive ? null : "1 4")).attr("stroke-opacity", d=>d.dim ? .12 : (d.alive ? .7 : .35));
+  // resonance bridges
+  const bridges = [...resonances.values()].filter(r=>r.score>=0.55 && bodies.get(r.a)?._head && bodies.get(r.b)?._head && !bodies.get(r.a).mergedInto && !bodies.get(r.b).mergedInto)
+    .map(r=>({...r, pa: bodies.get(r.a)._head, pb: bodies.get(r.b)._head, dim: dimmed(r.a)&&dimmed(r.b)}));
+  const br = gBridge.selectAll("g.bridge").data(bridges, d=>d.id).join(enter=>{ const g=enter.append("g").attr("class","bridge").style("cursor","pointer")
+      .on("mouseenter",(e,d)=>showCard({title:`resonance · ${(d.score).toFixed(2)} ${d.judge==="cosine"?"(cosine only)":"(jev)"}`, color: d.braided?"#c98bff":"#e6d6ff",
+        text: d.hits.slice(-4).map(h=>`${fmtT(h.t)} · ${(beats.get(h.beatId)?.title||"…")} (${h.p.toFixed(2)})`).join("\n"),
+        meta:`${bodies.get(d.a)?.project||"?"} ↔ ${bodies.get(d.b)?.project||"?"} · ${d.braided ? "braided" : "click to braid"}`}))
+      .on("mouseleave", hideCard).on("click",(e,d)=>{ e.stopPropagation(); if(!d.braided) braid([d.a,d.b]); });
+    g.append("path").attr("class","glow").style("filter","url(#bridge)"); g.append("path").attr("class","core"); return g; });
+  br.select(".glow").attr("d", d=>`M${d.pa.x},${d.pa.y} L${d.pb.x},${d.pb.y}`).attr("stroke", d=>d.braided?"#c98bff":"#e6d6ff").attr("stroke-width", d=>6+Math.min(2,d.score)*7).attr("stroke-opacity", d=>d.dim?.05:Math.min(.55, .12+d.score*.22)).attr("stroke-linecap","round").attr("fill","none");
+  br.select(".core").attr("d", d=>`M${d.pa.x},${d.pa.y} L${d.pb.x},${d.pb.y}`).attr("stroke", d=>d.braided?"#c98bff":"#e6d6ff").attr("stroke-width", d=>d.judge==="cosine"?0.8:1.4).attr("stroke-dasharray", d=>d.braided?null:"1 5").attr("stroke-opacity", d=>d.dim?.08:.75).attr("fill","none").attr("stroke-linecap","round");
+  // tails
+  const tails = vis.filter(b=>b._trail.length>=2).map(b=>({id:b.id, pts:[...b._trail, b._head], color: bodyColor(b), dim: dimmed(b.id)}));
+  gTail.selectAll("path").data(tails, d=>d.id).join("path").attr("d", d=>tailLine(d.pts)).attr("fill","none").attr("stroke", d=>d.color).attr("stroke-width",1.4).attr("stroke-opacity", d=>d.dim?.06:.38).attr("stroke-linecap","round");
+  // beat dots along the tail (filled = human, ring = agent)
+  const dots = vis.flatMap(b=>b._trail.slice(-8).map(p=>({id:b.id+"|"+p.beat.id, x:p.x, y:p.y, beat:p.beat, color:phaseColor(p.beat), human:p.beat.judgment?.human===1, dim:dimmed(b.id)})));
+  gTail.selectAll("circle.bd").data(dots, d=>d.id).join("circle").attr("class","bd").attr("cx",d=>d.x).attr("cy",d=>d.y).attr("r", d=>d.human?3.2:2.4)
+    .attr("fill", d=>d.human?d.color:"none").attr("stroke", d=>d.color).attr("stroke-width",1).attr("opacity", d=>d.dim?.1:.75).style("cursor","pointer")
+    .on("mouseenter",(e,d)=>showBeatCard(d.beat)).on("mouseleave",hideCard);
+  // bodies
+  const bd = gBody.selectAll("g.body").data(vis, d=>d.id).join(enter=>{ const g=enter.append("g").attr("class","body").style("cursor","pointer")
+      .on("mouseenter",(e,d)=>{ hover=d.id; showBodyCard(d); }).on("mouseleave",()=>{ hover=null; hideCard(); })
+      .on("click",(e,d)=>{ e.stopPropagation(); if (e.shiftKey || e.metaKey) { toggleSelect(d.id); } else { focusBody(focus===d.id ? null : d.id); } });
+    g.append("circle").attr("class","halo").style("filter","url(#glow)"); g.append("circle").attr("class","ring"); g.append("circle").attr("class","core"); g.append("circle").attr("class","sel"); return g; });
+  bd.attr("transform", d=>`translate(${d._head.x},${d._head.y})`).attr("opacity", d=>dimmed(d.id)?.18:(isActive(d)?1:(isEmber(d)?.3:.55)));
+  bd.select(".halo").attr("r", d=>bodyRadius(d)*2.6).attr("fill", bodyColor).attr("opacity", d=>isActive(d)?.35:.12).classed("pulse", d=>beats.get(d.head)?.judgment?.phase==="blocked");
+  bd.select(".ring").attr("r", d=>bodyRadius(d)+5).attr("fill","none").attr("stroke", d=>d.braid ? braidColor(d.braid) : "none").attr("stroke-width",1.6).attr("stroke-opacity",.9);
+  bd.select(".core").attr("r", bodyRadius).attr("fill", d=>d.voice ? VOICE : bodyColor(d)).attr("stroke", d=>d.voice?"#fff":"rgba(255,255,255,.7)").attr("stroke-width", d=>d.voice?2:1.2);
+  bd.select(".sel").attr("r", d=>bodyRadius(d)+9).attr("fill","none").attr("stroke","#e6d6ff").attr("stroke-width",1).attr("stroke-dasharray","2 4").attr("opacity", d=>selected.has(d.id)?1:0);
+  const lb = gBLabel.selectAll("g.lbl").data(vis, d=>d.id).join(enter=>{ const g=enter.append("g").attr("class","lbl"); g.append("text").attr("class","body-label"); g.append("text").attr("class","body-sub"); return g; });
+  lb.attr("transform", d=>`translate(${d._head.x+bodyRadius(d)+8},${d._head.y})`).attr("opacity", d=>dimmed(d.id)?.15:(isEmber(d)&&focus!==d.id&&hover!==d.id?0:(d.parent&&!isActive(d)?.35:1)));
+  lb.select(".body-label").attr("y", -2).text(d=>d.parent ? (d.title||"agent") : bodyLabel(d));
+  lb.select(".body-sub").attr("y", 11).text(d=>`${d.voice?"voice · ":""}${d.source||""}${d.project?" · "+d.project:""}${beats.get(d.head)?.judgment?.phase ? " · "+beats.get(d.head).judgment.phase.replace("_"," ") : ""}`);
+  renderStatus(); renderLegend();
+}
+function lineageOf(id){ const out=[]; let cur=bodies.get(id); let n=0; while(cur?.parent && n++<20){ out.push(cur.parent); cur=bodies.get(cur.parent); } for (const b of bodies.values()) if (b.parent===id) out.push(b.id); return out; }
+function braidColor(id){ const i=[...braids.keys()].indexOf(id); return BRAID_COLOR[(i<0?0:i)%BRAID_COLOR.length]; }
+function tick(){ drawHulls(); gSLink.selectAll("line").attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+  gStar.selectAll("g.star").attr("transform", d=>`translate(${d.x},${d.y})`); gSLabel.selectAll("text").attr("x",d=>d.x).attr("y",d=>d.y-(HEAT_R[d.heat]||7)-5); draw(); }
+// gentle motion so smoothed heads keep gliding after the star sim settles
+setInterval(()=>{ if (sim && sim.alpha() < 0.02) draw(); }, 120);
+
+// ---------- follow / fit ----------
+function fitView(ms=700){
+  const pts = [...visibleBodies().map(b=>b._head).filter(Boolean), ...stars.map(s=>({x:s.x,y:s.y}))]; if(!pts.length) return;
+  const minX=d3.min(pts,p=>p.x), maxX=d3.max(pts,p=>p.x), minY=d3.min(pts,p=>p.y), maxY=d3.max(pts,p=>p.y);
+  const w=Math.max(maxX-minX,1), h=Math.max(maxY-minY,1), pad=260;
+  const k=Math.max(0.3, Math.min(1.3, Math.min((W-380)/(w+pad), H/(h+pad))));
+  const tx=(W-360)/2-k*(minX+maxX)/2, ty=H/2-k*(minY+maxY)/2;
+  svg.transition().duration(ms).call(zoom.transform, d3.zoomIdentity.translate(tx,ty).scale(k));
+}
+function pauseFollow(){ if(!follow) return; follow=false; document.getElementById("follow").classList.remove("on"); }
+function resumeFollow(){ follow=true; pendingNew=0; document.getElementById("follow").classList.add("on"); document.getElementById("now").style.display="none"; focusBody(null); fitView(); }
+document.getElementById("follow").onclick = ()=> follow ? pauseFollow() : resumeFollow();
+document.getElementById("now").onclick = resumeFollow;
+svg.on("click", ()=>{ if (focus) focusBody(null); });
+for (const b of document.querySelectorAll("#bar button[data-win]")) b.onclick = ()=>{ document.querySelectorAll("#bar button[data-win]").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+  windowMin = b.dataset.win==="today" ? "today" : Number(b.dataset.win); if (windowMin==="today" || windowMin>=240) replay(); draw(); renderPanel(); if(follow) fitView(); };
+async function replay(){ const d=new Date(); if (windowMin==="today") d.setHours(0,0,0,0); else d.setTime(Date.now()-windowMin*60000);
+  setStatusNote("replaying…"); try { await fetch("/api/orbit/replay",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({since:d.toISOString()})}); } catch(e){} setStatusNote(""); }
+
+// ---------- selection / braid ----------
+function toggleSelect(id){ if (selected.has(id)) selected.delete(id); else selected.add(id); document.getElementById("braidbtn").disabled = selected.size<2; draw(); }
+function focusBody(id){ focus=id; if (id) { pauseFollow(); tab="river"; } draw(); renderPanel(); }
+async function braid(members){
+  const name = prompt("name this stream", ""); if (name===null) return;
+  try { const r = await fetch("/api/orbit/braid",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({members, name})}); const br = await r.json();
+    if (br.error) throw new Error(br.error); braids.set(br.id, br); selected.clear(); document.getElementById("braidbtn").disabled=true; tab="streams"; draw(); renderPanel(); }
+  catch(e){ alert("braid failed: "+e.message); }
+}
+document.getElementById("braidbtn").onclick = ()=> braid([...selected]);
+async function unbraid(id){ await fetch("/api/orbit/unbraid",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id})}); }
+
+// ---------- cards ----------
+const card = document.getElementById("card");
+function showCard({title, text, meta, color}){ card.querySelector(".t").innerHTML = `<span class="dot" style="color:${color||GREY};background:${color||GREY}"></span>${esc(title)}`; card.querySelector(".s").textContent = text||""; card.querySelector(".meta").textContent = meta||""; card.classList.add("on"); }
+function hideCard(){ card.classList.remove("on"); }
+function showBodyCard(b){ const head = beats.get(b.head); const kids=[...bodies.values()].filter(x=>x.parent===b.id).length;
+  showCard({ title: bodyLabel(b), color: bodyColor(b), text: head ? head.text : "(no beats in window)",
+    meta: `${b.source} · ${b.project||"?"} · ${isActive(b)?"active":(b.alive?"quiet":"ended")}${kids?` · ${kids} spawned`:""}${b.parent?` · ${b.linkType} from ${bodyLabel(bodies.get(b.parent)||{title:"?"})}`:""}${head?.judgment?` · ${head.judgment.judge}${head.judgment.phase?" · "+head.judgment.phase:""} · salience ${(head.judgment.salience??0).toFixed(1)}`:""}` }); }
+function showBeatCard(x){ const b=bodies.get(x.sessionId); showCard({ title: `${fmtT(x.t1)} · ${x.title}`, color: phaseColor(x), text: x.text, meta: `${b?.project||"?"} · ${x.n} event${x.n===1?"":"s"}${x.judgment?` · ${x.judgment.judge}${x.judgment.phase?" · "+x.judgment.phase:""}${x.judgment.human===1?" · nathan":""}`:""}` }); }
+const esc = (s)=>String(s??"").replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const fmtT = (t)=>{ const d=new Date(typeof t==="number"?t:Date.parse(t)); return isNaN(d)?"":d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}); };
+
+// ---------- panel ----------
+for (const b of document.querySelectorAll("#panel .tabs button")) b.onclick = ()=>{ tab=b.dataset.tab; renderPanel(); };
+function renderPanel(){
+  document.querySelectorAll("#panel .tabs button").forEach(x=>x.classList.toggle("on", x.dataset.tab===tab));
+  const el = document.getElementById("pbody"); let h="";
+  if (tab==="bodies"){
+    const vis = visibleBodies().filter(b=>!b.parent).sort((a,b)=>(isActive(b)-isActive(a)) || (isEmber(a)-isEmber(b)) || (b.lastAt||"").localeCompare(a.lastAt||""));
+    if(!vis.length) h = `<div class="empty">no bodies in this window. widen the window, or wait — the fabric is quiet.</div>`;
+    for (const b of vis){ const head=beats.get(b.head); const kids=[...bodies.values()].filter(x=>x.parent===b.id);
+      h += `<div class="row ${focus===b.id?"sel":""}" data-id="${b.id}"><div class="t"><span class="dot" style="color:${bodyColor(b)};background:${bodyColor(b)}"></span>${esc(bodyLabel(b))}<span class="k" style="color:${bodyColor(b)};border:1px solid ${bodyColor(b)}44">${head?.judgment?.phase?.replace("_"," ")||(isActive(b)?"live":"quiet")}</span></div>
+        <div class="d">${esc(b.source)} · ${esc(b.project||"")}${kids.length?` · ${kids.length} spawned`:""}${b.voice?" · voice":""} · ${fmtT(b.lastAt)}</div>
+        ${head?`<div class="d">${esc(head.title)}</div>`:""}</div>`; }
+  } else if (tab==="river"){
+    const ids = focus ? [focus, ...[...bodies.values()].filter(x=>x.parent===focus).map(x=>x.id)] : visibleBodies().map(b=>b.id);
+    const all = ids.flatMap(id=>bodyBeats(bodies.get(id))).sort((a,b)=>b.t1-a.t1).slice(0,120);
+    if (focus){ const b=bodies.get(focus); h += `<div class="row sel"><div class="t"><span class="dot" style="color:${bodyColor(b)};background:${bodyColor(b)}"></span>${esc(bodyLabel(b))}</div><div class="d"><a style="color:var(--dim)" target="_blank" href="http://127.0.0.1:8766/sessions/${b.id}">open in black box ↗</a></div></div>`; }
+    if(!all.length) h += `<div class="empty">nothing in the window yet.</div>`;
+    for (const x of all){ const b=bodies.get(x.sessionId); const c=phaseColor(x);
+      h += `<div class="beat ${x.judgment?.human===1?"human":""}" data-beat="${x.id}" style="border-left-color:${c}"><span class="tm">${fmtT(x.t1)}</span>${!focus?`<span class="src">${esc(b?.project||"")}</span>`:""}<span class="ph" style="color:${c}">${x.judgment?.phase?.replace("_"," ")||""}</span>${esc(x.title)}</div>`; }
+  } else {
+    const list=[...braids.values()].filter(b=>!b.closed);
+    if(!list.length) h = `<div class="empty">no streams yet. shift-click two comets and press braid, or click a resonance glow. a braid becomes a meld in black box, so future agents recall that these threads were one.</div>`;
+    for (const br of list){ h += `<div class="stream"><div class="t"><span class="dot" style="color:${braidColor(br.id)};background:${braidColor(br.id)}"></span>${esc(br.name)}<button data-un="${br.id}">unbraid</button></div>
+      <div class="d">${br.members.map(m=>esc(bodies.get(m)?.project||bodyLabel(bodies.get(m)||{title:m}))).join(" ⟷ ")} · ${({meld:"meld saved in black box", captured:"captured in black box", unsynced:"local only", pending:"saving…"})[br.sync]||br.sync}</div>
+      <div class="d" style="margin-top:6px">${br.members.flatMap(m=>bodyBeats(bodies.get(m)||{beatIds:[]})).sort((a,b)=>b.t1-a.t1).slice(0,6).map(x=>`<div class="beat" style="border-left-color:${phaseColor(x)}"><span class="tm">${fmtT(x.t1)}</span>${esc(x.title)}</div>`).join("")}</div></div>`; }
+  }
+  if (focus) h += `<div class="back" onclick="focusBody(null)">← all bodies</div>`;
+  el.innerHTML = h;
+  el.querySelectorAll(".row[data-id]").forEach(r=>{ r.onclick=()=>focusBody(r.dataset.id); r.onmouseenter=()=>{ const b=bodies.get(r.dataset.id); if(b) showBodyCard(b); }; r.onmouseleave=hideCard; });
+  el.querySelectorAll(".beat[data-beat]").forEach(r=>{ r.onmouseenter=()=>{ const x=beats.get(r.dataset.beat); if(x) showBeatCard(x); }; r.onmouseleave=hideCard; });
+  el.querySelectorAll("button[data-un]").forEach(b=>{ b.onclick=(e)=>{ e.stopPropagation(); unbraid(b.dataset.un); }; });
+}
+function renderLegend(){ document.getElementById("legend").innerHTML = Object.entries(PHASE).map(([k,c])=>`${k.replace("_"," ")}<span class="sw" style="color:${c};background:${c}"></span>`).join("<br>") + `<br>unjudged<span class="sw" style="color:${GREY};background:${GREY}"></span><br>nathan's words<span class="sw" style="color:${VOICE};background:${VOICE}"></span> · agent<span class="sw ring" style="color:${GREY}"></span><br>resonance <span style="color:#e6d6ff">┈┈</span> · braided <span style="color:#c98bff">──</span>`; }
+let note="";
+function setStatusNote(s){ note=s; renderStatus(); }
+function renderStatus(){ const vis=visibleBodies(); const active=vis.filter(isActive).length; const jev=status.cortex?.enabled; const bb=status.blackbox?.connected;
+  document.getElementById("status").innerHTML = `<b>${active}</b> active · ${vis.length} in window · ${[...resonances.values()].filter(r=>r.score>=0.55).length} resonances · ${[...braids.values()].filter(b=>!b.closed).length} streams<br>` +
+    `<span class="dot" style="color:${bb?"#7ee0a8":"#ff6b4a"};background:${bb?"#7ee0a8":"#ff6b4a"}"></span>black box ${bb?"live":"reconnecting"} · <span class="dot" style="color:${jev?"#c98bff":GREY};background:${jev?"#c98bff":GREY}"></span>jev ${jev?`on${status.cortex?.lastMs?" · "+status.cortex.lastMs+" ms":""}`:"off · cosine only"}${status.embed&&!status.embed.ok?" · <span style='color:#ff6b4a'>ollama down</span>":""}${status.backfilling?" · backfilling":""}${note?" · "+note:""}`; }
+
+// ---------- stream ----------
+function applySnapshot(s){ bodies.clear(); beats.clear(); resonances.clear(); braids.clear();
+  for (const b of s.bodies) bodies.set(b.id, b); for (const x of s.beats) beats.set(x.id, x); for (const r of s.resonances) resonances.set(r.id, r); for (const br of s.braids) braids.set(br.id, br); status=s.status||{}; draw(); renderPanel(); if (follow) setTimeout(()=>fitView(), 900); }
+function connect(){
+  const es = new EventSource("/api/orbit/stream"); let last=Date.now();
+  es.addEventListener("snapshot", e=>{ last=Date.now(); applySnapshot(JSON.parse(e.data).snapshot); });
+  es.addEventListener("body", e=>{ last=Date.now(); const b=JSON.parse(e.data).body; const old=bodies.get(b.id); bodies.set(b.id, Object.assign(old||{}, b)); draw(); if (tab==="bodies") renderPanel(); });
+  es.addEventListener("beat", e=>{ last=Date.now(); const x=JSON.parse(e.data).beat; const fresh=!beats.has(x.id); beats.set(x.id, x); const b=bodies.get(x.sessionId); if (b && !b.beatIds.includes(x.id)) b.beatIds.push(x.id); if (b) b.head = x.id;
+    if (fresh && !follow) { pendingNew++; const n=document.getElementById("now"); n.textContent=`back to now · ${pendingNew}`; n.style.display=""; }
+    if (fresh && x.judgment?.novelty>=1.5) burst(x.sessionId); draw(); if (tab!=="bodies") renderPanel(); else renderPanel(); });
+  es.addEventListener("resonance", e=>{ last=Date.now(); const r=JSON.parse(e.data).resonance; resonances.set(r.id, r); draw(); });
+  es.addEventListener("braid", e=>{ last=Date.now(); const br=JSON.parse(e.data).braid; braids.set(br.id, br); for (const m of br.members){ const b=bodies.get(m); if(b) b.braid = br.closed ? null : br.id; } draw(); if (tab==="streams") renderPanel(); });
+  es.addEventListener("status", e=>{ last=Date.now(); status=JSON.parse(e.data).status||status; renderStatus(); });
+  es.onerror = ()=>{ setStatusNote("reconnecting"); };
+  setInterval(()=>{ if (Date.now()-last > 45000) { es.close(); connect(); } }, 5000);
+  setInterval(()=>{ fetch("/api/orbit/status").then(r=>r.json()).then(s=>{ status=s; renderStatus(); }).catch(()=>{}); }, 10000);
+}
+function burst(id){ const g = gBody.selectAll("g.body").filter(d=>d.id===id); g.select(".halo").transition().duration(300).attr("r", 60).attr("opacity",.8).transition().duration(900).attr("r", d=>bodyRadius(d)*2.6).attr("opacity", .35); }
+addEventListener("resize", ()=>{ W=innerWidth; H=innerHeight; svg.attr("viewBox",[0,0,W,H]); if (sim){ sim.force("center", d3.forceCenter(W/2-120,H/2)); sim.alpha(0.2).restart(); } });
+
+loadStars().then(connect).catch(e=>{ document.getElementById("status").textContent = "stars unavailable: "+e.message; connect(); });
+</script>
+</body>
+</html>

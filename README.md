@@ -53,6 +53,33 @@ look at immediately. Drop your own ideas into `data/ideas.json` (see
 
 ![the plain map — stars placed by local embeddings, clustered into threads](docs/map.png)
 
+## Orbit — the sky in motion
+
+**http://localhost:4317/orbit** puts your agents *into* the sky. constellate subscribes to
+[Black Box](https://github.com/nathanmauro/black-box)'s live event stream and draws every
+session on your machine as a **comet** over the idea stars:
+
+- a comet's **position** is the embedding of what it is doing right now, hung from its
+  nearest idea stars (same local model, same vector space); its **tail** is where it has been;
+- **fragments** bud off a parent when it spawns a subagent or worker, orbit it, and collapse
+  back on return — real lineage from Black Box, not inferred lanes;
+- **voice** is the brightest comet: the realtime voice session's utterances arrive through the
+  same stream, filled dots for your words, rings for the agent's;
+- **Jev** (TypeSafe's System One model) judges each *beat* of work in one ~300 ms call —
+  phase (exploring · building · verifying · deciding · handing off · blocked · conversing),
+  salience, novelty, and kinship with every other live comet;
+- kinship between comets with no common ancestor draws a **resonance** glow: a conjecture that
+  two threads are secretly one. Click it (or shift-click two comets and press braid) to
+  **braid** them into a named stream. The braid is written back to Black Box — a meld when the
+  sessions share a project, a `Braid` event otherwise — so future agents recall it.
+
+The bottom bar scrubs time (15 m · 1 h · 4 h · today); the panel shows bodies, the merged
+**river** of beats, and your streams. Without a `TYPESAFE_API_KEY` orbit still runs on cosine
+kinship alone, labelled as such. Black Box down → it reconnects and keeps the last picture.
+
+Design and the proposed Black Box-side changes (a native cortex stage, a richer stream):
+[`docs/superpowers/specs/2026-09-21-orbit-design.md`](docs/superpowers/specs/2026-09-21-orbit-design.md).
+
 ## How it works
 
 | Layer | What | Where |
@@ -62,13 +89,16 @@ look at immediately. Drop your own ideas into `data/ideas.json` (see
 | **Clusters** | deterministic agglomerative clustering | emergent threads + colored hulls |
 | **Layout** | d3 force simulation | same-thread stars share a gravity well |
 | **Dream pass** | name threads · propose mashups · flag graduations | `claude -p` (Sonnet), via your existing Claude Code auth |
+| **Orbit** | live sessions as comets, lineage, resonance, braids | Black Box SSE (`:8766`) → `orbit/` → `/api/orbit/stream` |
+| **Cortex** | phase · salience · novelty · kinship per beat | Jev via `api.typesafe.ai` (`orbit/questions.json`, versioned) |
 
 The stars' **positions** come from local embeddings — Anthropic has no embeddings
 endpoint, so that layer stays local on purpose. Claude does the **synthesis**: the
 naming and the collisions. Machine compresses; model names.
 
-It's ~1 file of Node (`server.mjs`, standard library only) and ~1 file of frontend
-(`public/index.html`, d3 from a CDN). No build step, no `node_modules`.
+It's ~1 file of Node (`server.mjs`, standard library only) plus the small `orbit/` modules,
+and two frontend files (`public/index.html`, `public/orbit.html`, d3 from a CDN). No build
+step, no `node_modules`. Tests: `npm test`.
 
 ## Your own ideas
 
@@ -102,6 +132,10 @@ All via environment variables:
 | `OLLAMA_HOST` | `http://localhost:11434` | local embedding server |
 | `EMBED_MODEL` | `nomic-embed-text` | any Ollama embedding model |
 | `DREAM_MODEL` | `claude-sonnet-4-6` | model for the dream pass |
+| `BLACKBOX_URL` | `http://127.0.0.1:8766` | Black Box (sba-agentic) base URL |
+| `TYPESAFE_API_KEY` | — | Jev; unset → cosine-only kinship, no phases |
+| `ORBIT` | `1` | `0` disables the orbit subscriber entirely |
+| `ORBIT_WINDOW_MIN` | `120` | minutes of Black Box history replayed at start |
 
 The server binds to all interfaces, so it's reachable from your phone on the same
 Wi-Fi at `http://<your-mac-ip>:4317`.

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "test": "node --test test/orbit/*.test.mjs",
     "pull:todoist": "node scripts/pull-todoist.mjs"
   },
   "engines": {
@@ -15,6 +16,7 @@
   },
   "files": [
     "server.mjs",
+    "orbit/",
     "public/",
     "data/ideas.sample.json"
   ],

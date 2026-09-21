@@ -9,7 +9,10 @@ import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, extname } from "node:path";
+import { createBlackBox } from "./orbit/blackbox.mjs";
+import { createCortex } from "./orbit/cortex.mjs";
+import { createWorld } from "./orbit/world.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 // Your own ideas live in data/ideas.json (gitignored); the repo ships
@@ -38,16 +41,22 @@ async function saveJSON(p, v) {
 }
 
 let embCache = {};
-async function embed(text) {
-  const key = hash(text);
-  if (embCache[key]) return embCache[key];
+// raw: no cache. Beats are ephemeral, so orbit embeds without touching the idea cache.
+async function embedRaw(text) {
   const res = await fetch(`${OLLAMA}/api/embeddings`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ model: EMBED_MODEL, prompt: text }),
+    signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw new Error(`ollama ${res.status}: ${await res.text()}`);
   const { embedding } = await res.json();
+  return embedding;
+}
+async function embed(text) {
+  const key = hash(text);
+  if (embCache[key]) return embCache[key];
+  const embedding = await embedRaw(text);
   embCache[key] = embedding;
   await saveJSON(EMB_CACHE, embCache);
   return embedding;
@@ -126,8 +135,12 @@ async function buildGraph() {
     captured: n.captured || null, live: !!n.live, cluster: clusters[i],
   }));
   const links = knnLinks(vecs, ids, K_NEIGHBORS);
+  lastStars = outNodes.map((n, i) => ({ id: n.id, vec: vecs[i] }));
   return { nodes: outNodes, links };
 }
+// the most recent star field, for orbit's kin-star anchoring
+let lastStars = [];
+const stars = () => lastStars;
 
 // ---------- claude (via local CLI, no API key) ----------
 function claudeText(prompt, model) {
@@ -169,6 +182,25 @@ function dreamPrompt(items) {
   ].join("\n");
 }
 
+// ---------- orbit: live agent journeys over the sky ----------
+const ORBIT_ON = process.env.ORBIT !== "0";
+const ORBIT_WINDOW_MIN = Number(process.env.ORBIT_WINDOW_MIN) || 120;
+const olog = (...a) => console.log("[orbit]", ...a.map((x) => (x instanceof Error ? x.message : x)));
+const blackbox = createBlackBox({ log: olog });
+const cortex = createCortex({ log: olog });
+const world = createWorld({ blackbox, cortex, embed: embedRaw, stars, persistPath: join(STATE, "orbit.json"), log: olog });
+
+const orbitClients = new Set();
+world.on((msg) => {
+  const frame = `event:${msg.kind}\ndata:${JSON.stringify(msg)}\n\n`;
+  for (const res of orbitClients) { try { res.write(frame); } catch { orbitClients.delete(res); } }
+});
+setInterval(() => { for (const res of orbitClients) { try { res.write(":hb\n\n"); } catch { orbitClients.delete(res); } } }, 15000);
+
+async function readBody(req) { let raw = ""; for await (const chunk of req) raw += chunk; return JSON.parse(raw || "{}"); }
+
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
+
 // ---------- http ----------
 function send(res, code, body, type = "application/json") {
   res.writeHead(code, { "content-type": type });
@@ -179,6 +211,40 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
       return send(res, 200, await readFile(join(ROOT, "public", "index.html"), "utf8"), "text/html");
+    }
+    if (req.method === "GET" && req.url === "/orbit") {
+      return send(res, 200, await readFile(join(ROOT, "public", "orbit.html"), "utf8"), "text/html");
+    }
+    if (req.method === "GET" && /^\/[a-z0-9_-]+\.(js|css|png|svg)$/i.test(req.url)) {
+      const p = join(ROOT, "public", req.url.slice(1));
+      if (!existsSync(p)) return send(res, 404, { error: "not found" });
+      return send(res, 200, await readFile(p, "utf8"), MIME[extname(p)] || "application/octet-stream");
+    }
+    if (req.url.startsWith("/api/orbit/")) {
+      if (!ORBIT_ON) return send(res, 503, { error: "orbit disabled (ORBIT=0)" });
+      if (req.method === "GET" && req.url === "/api/orbit/snapshot") return send(res, 200, world.snapshot());
+      if (req.method === "GET" && req.url === "/api/orbit/status") return send(res, 200, world.status());
+      if (req.method === "GET" && req.url === "/api/orbit/stream") {
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+        res.write(`event:snapshot\ndata:${JSON.stringify({ kind: "snapshot", snapshot: world.snapshot() })}\n\n`);
+        orbitClients.add(res);
+        req.on("close", () => orbitClients.delete(res));
+        return;
+      }
+      if (req.method === "POST" && req.url === "/api/orbit/braid") {
+        const { members, name, evidence } = await readBody(req);
+        return send(res, 200, await world.braid({ members: members || [], name, evidence: evidence || [] }));
+      }
+      if (req.method === "POST" && req.url === "/api/orbit/unbraid") {
+        const { id } = await readBody(req);
+        return send(res, 200, world.unbraid(id));
+      }
+      if (req.method === "POST" && req.url === "/api/orbit/replay") {
+        const { since, until } = await readBody(req);
+        const n = await world.backfill(since, until);
+        return send(res, 200, { ingested: n, status: world.status() });
+      }
+      return send(res, 404, { error: "not found" });
     }
     if (req.method === "GET" && req.url === "/api/graph") {
       return send(res, 200, await buildGraph());
@@ -219,4 +285,10 @@ server.listen(PORT, async () => {
   embCache = await loadJSON(EMB_CACHE, {});
   console.log(`thought constellation → http://localhost:${PORT}`);
   console.log(`embeddings: ${EMBED_MODEL} via ${OLLAMA}`);
+  if (ORBIT_ON) {
+    try { await buildGraph(); } catch (e) { olog("stars unavailable:", e); }
+    console.log(`orbit → http://localhost:${PORT}/orbit  (black box ${blackbox.base}, jev ${cortex.enabled ? "on" : "off: no TYPESAFE_API_KEY"}, window ${ORBIT_WINDOW_MIN}m)`);
+    world.start({ windowMs: ORBIT_WINDOW_MIN * 60 * 1000 }).catch((e) => olog("start failed:", e));
+    for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, async () => { try { await world.stop(); } finally { process.exit(0); } });
+  }
 });
