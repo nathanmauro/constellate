@@ -36,7 +36,7 @@ test("world: lineage, voice, resonance, braid → meld", async () => {
       return { phase: /Nathan:/.test(beat.text) ? "conversing" : "building", salience: 1.5, novelty: 0.2, human: /Nathan:/.test(beat.text) ? 0.95 : 0.02, kin, judge: "jev", version: "orbit-jev-v1" }; } };
   const out = [];
   let clock = Date.parse("2026-09-21T18:00:00Z");
-  const w = createWorld({ blackbox: bb, cortex, embed: async (t) => embedByText(t), stars, persistPath: null, now: () => clock });
+  const w = createWorld({ blackbox: bb, cortex, judgmentSource: "shim", embed: async (t) => embedByText(t), stars, persistPath: null, now: () => clock });
   w.on((m) => out.push(m));
   const ev = (id, sessionId, type, text, extra = {}) => ({ id, sessionId, source: sessions[sessionId].source, eventType: type, text, cwd: sessions[sessionId].cwd, observedAt: new Date(clock).toISOString(), ...extra });
 

@@ -52,6 +52,8 @@ export function createBlackBox({ base = process.env.BLACKBOX_URL || "http://127.
     status: () => ({ base, connected, lastEventAt, reconnects }),
     event: (id) => json(`/api/events/${id}`),
     session: (id) => json(`/api/sessions/${id}`),
+    judgments: (id) => json(`/api/sessions/${id}/judgments?limit=250`),
+    judgeHealth: () => json("/api/health/judge"),
     links: (id) => json(`/api/sessions/${id}/links`),
     sessions: (limit = 60) => json(`/api/sessions?limit=${limit}`),
     // newest-first pages; `before` is Black Box's opaque cursor (`<observedAt>|<id>`) taken

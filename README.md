@@ -5,8 +5,9 @@ conceptual kinship. Your tags and folders flatten ideas into buckets — embeddi
 split them back into the threads you never named. Type a new spark and it drifts to
 its kin in real time. Then ask Claude to name the threads and propose the mashups.
 
-Local embeddings place the stars. Claude names and collides them. No cloud, no
-API keys, your ideas never leave your machine.
+Local embeddings place the stars. The optional Claude dream pass sends the sky
+to Claude through your existing CLI authentication. Orbit reads Black Box locally;
+Black Box owns any separately enabled hosted judgment calls.
 
 ![constellate — the dream pass: Claude-named threads, mashup ghost edges, and the dream panel](docs/hero.png)
 
@@ -65,7 +66,7 @@ session on your machine as a **comet** over the idea stars:
   back on return — real lineage from Black Box, not inferred lanes;
 - **voice** is the brightest comet: the realtime voice session's utterances arrive through the
   same stream, filled dots for your words, rings for the agent's;
-- **Jev** (TypeSafe's System One model) judges each *beat* of work in one ~300 ms call —
+- **Jev** judgments arrive from Black Box's native classifier —
   phase (exploring · building · verifying · deciding · handing off · blocked · conversing),
   salience, novelty, and kinship with every other live comet;
 - kinship between comets with no common ancestor draws a **resonance** glow: a conjecture that
@@ -74,8 +75,18 @@ session on your machine as a **comet** over the idea stars:
   sessions share a project, a `Braid` event otherwise — so future agents recall it.
 
 The bottom bar scrubs time (15 m · 1 h · 4 h · today); the panel shows bodies, the merged
-**river** of beats, and your streams. Without a `TYPESAFE_API_KEY` orbit still runs on cosine
-kinship alone, labelled as such. Black Box down → it reconnects and keeps the last picture.
+**river** of beats, and your streams. Orbit loads the latest 250 persisted judgments
+per session and subscribes to live `judgment.appended` updates. Its visual beats may
+fold or split recorded events; each uses the newest available judgment among its
+events. Older or unjudged beats retain cosine kinship, labelled as such. Orbit does
+not make provider calls or classify historical events, even if its environment has
+a `TYPESAFE_API_KEY`. Black Box down → it reconnects and keeps the last picture.
+
+On Nathan's Mac, ClickStack owns ports 4317/4318. The persistent local Orbit service
+runs at **http://127.0.0.1:4325/orbit** from this checkout via
+`com.nathan.constellate-orbit`. For a manual run, use `HOST=127.0.0.1 PORT=4325 npm start`
+only after stopping that LaunchAgent. The native classifier health appears in
+`/api/orbit/status` with `source: blackbox` and `localCalls: 0`.
 
 Design and the proposed Black Box-side changes (a native cortex stage, a richer stream):
 [`docs/superpowers/specs/2026-09-21-orbit-design.md`](docs/superpowers/specs/2026-09-21-orbit-design.md).
@@ -90,7 +101,7 @@ Design and the proposed Black Box-side changes (a native cortex stage, a richer 
 | **Layout** | d3 force simulation | same-thread stars share a gravity well |
 | **Dream pass** | name threads · propose mashups · flag graduations | `claude -p` (Sonnet), via your existing Claude Code auth |
 | **Orbit** | live sessions as comets, lineage, resonance, braids | Black Box SSE (`:8766`) → `orbit/` → `/api/orbit/stream` |
-| **Cortex** | phase · salience · novelty · kinship per beat | Jev via `api.typesafe.ai` (`orbit/questions.json`, versioned) |
+| **Cortex** | phase · salience · novelty · kinship per recorded beat | native Black Box judgments; Orbit makes no hosted classifier calls |
 
 The stars' **positions** come from local embeddings — Anthropic has no embeddings
 endpoint, so that layer stays local on purpose. Claude does the **synthesis**: the
@@ -128,17 +139,17 @@ All via environment variables:
 
 | Var | Default | Notes |
 |---|---|---|
-| `PORT` | `4317` | bind port |
+| `HOST` | `127.0.0.1` | bind address; loopback by default |
+| `PORT` | `4317` | bind port; use `4325` alongside ClickStack |
 | `OLLAMA_HOST` | `http://localhost:11434` | local embedding server |
 | `EMBED_MODEL` | `nomic-embed-text` | any Ollama embedding model |
 | `DREAM_MODEL` | `claude-sonnet-4-6` | model for the dream pass |
 | `BLACKBOX_URL` | `http://127.0.0.1:8766` | Black Box (sba-agentic) base URL |
-| `TYPESAFE_API_KEY` | — | Jev; unset → cosine-only kinship, no phases |
 | `ORBIT` | `1` | `0` disables the orbit subscriber entirely |
 | `ORBIT_WINDOW_MIN` | `120` | minutes of Black Box history replayed at start |
 
-The server binds to all interfaces, so it's reachable from your phone on the same
-Wi-Fi at `http://<your-mac-ip>:4317`.
+The server binds to loopback by default. Setting `HOST=0.0.0.0` exposes the app
+to your network; only do so when that access is intended.
 
 ## Roadmap
 

@@ -27,6 +27,7 @@ const OLLAMA = process.env.OLLAMA_HOST || "http://localhost:11434";
 const EMBED_MODEL = process.env.EMBED_MODEL || "nomic-embed-text";
 const DREAM_MODEL = process.env.DREAM_MODEL || "claude-sonnet-4-6";
 const PORT = Number(process.env.PORT) || 4317;
+const HOST = process.env.HOST || "127.0.0.1";
 const K_NEIGHBORS = 3;
 
 // ---------- embedding ----------
@@ -187,7 +188,8 @@ const ORBIT_ON = process.env.ORBIT !== "0";
 const ORBIT_WINDOW_MIN = Number(process.env.ORBIT_WINDOW_MIN) || 120;
 const olog = (...a) => console.log("[orbit]", ...a.map((x) => (x instanceof Error ? x.message : x)));
 const blackbox = createBlackBox({ log: olog });
-const cortex = createCortex({ log: olog });
+// Production Orbit consumes Black Box judgments; never start a second hosted classifier.
+const cortex = createCortex({ apiKey: "", log: olog });
 const world = createWorld({ blackbox, cortex, embed: embedRaw, stars, persistPath: join(STATE, "orbit.json"), log: olog });
 
 const orbitClients = new Set();
@@ -281,13 +283,13 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, async () => {
+server.listen(PORT, HOST, async () => {
   embCache = await loadJSON(EMB_CACHE, {});
   console.log(`thought constellation → http://localhost:${PORT}`);
   console.log(`embeddings: ${EMBED_MODEL} via ${OLLAMA}`);
   if (ORBIT_ON) {
     try { await buildGraph(); } catch (e) { olog("stars unavailable:", e); }
-    console.log(`orbit → http://localhost:${PORT}/orbit  (black box ${blackbox.base}, jev ${cortex.enabled ? "on" : "off: no TYPESAFE_API_KEY"}, window ${ORBIT_WINDOW_MIN}m)`);
+    console.log(`orbit → http://localhost:${PORT}/orbit  (black box ${blackbox.base}, judgments from Black Box; local classifier off, window ${ORBIT_WINDOW_MIN}m)`);
     world.start({ windowMs: ORBIT_WINDOW_MIN * 60 * 1000 }).catch((e) => olog("start failed:", e));
     for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, async () => { try { await world.stop(); } finally { process.exit(0); } });
   }

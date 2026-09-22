@@ -24,9 +24,28 @@ export const projectOf = (cwd) => {
 const decayed = (score, at, now) => score * Math.exp(-Math.max(0, now - at) / RES.halfLifeMs * Math.LN2);
 const sha = (s) => createHash("sha1").update(s).digest("hex").slice(0, 12);
 
-export function createWorld({ blackbox, cortex, embed, stars, persistPath, log = () => {}, now = () => Date.now() }) {
+export function createWorld({ blackbox, cortex, embed, stars, persistPath, judgmentSource = "blackbox", log = () => {}, now = () => Date.now() }) {
   const bodies = new Map(), beats = new Map(), folds = new Map(), resonances = new Map(), braids = new Map();
   const judgments = new Map(); // beatId -> judgment (persisted)
+  const eventJudgments = new Map();
+  let upstreamHealth = null, healthCheckedAt = 0, healthPending = false;
+  const originalEventId = (id) => String(id).replace(/#a\d+$/, "");
+  function rememberUpstream(value) {
+    const a = value?.answers || value;
+    const ids = value?.eventIds || (value?.eventId ? [value.eventId] : []);
+    if (!a?.phase || value.judge !== "jev") return;
+    const judgment = { phase: a.phase, salience: a.salience, novelty: a.novelty, human: a.human,
+      kin: a.kin || {}, judge: value.judge, model: value.model, version: value.version,
+      source: "blackbox", judgedAt: value.judgedAt, ms: value.latencyMs ?? null };
+    for (const id of ids) eventJudgments.set(id, judgment);
+  }
+  async function refreshJudgeHealth() {
+    if (judgmentSource !== "blackbox" || !blackbox.judgeHealth || healthPending) return;
+    healthPending = true;
+    try { upstreamHealth = await blackbox.judgeHealth(); }
+    catch (e) { upstreamHealth = { enabled: false, error: String(e.message || e) }; }
+    finally { healthCheckedAt = now(); healthPending = false; }
+  }
   const hub = new Map();       // starId -> running mean similarity
   const seen = new Set();      // event ids processed
   const listeners = new Set();
@@ -49,6 +68,18 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
       const s = await blackbox.session(sessionId);
       b.source = s.source || b.source; b.clientSessionId = s.clientSessionId || null; b.cwd = s.cwd || b.cwd; b.project = projectOf(b.cwd);
       b.title = s.title || b.title; b.startedAt = s.startedAt || b.startedAt; b.lastAt = s.lastSeenAt || b.lastAt;
+      if (judgmentSource === "blackbox" && blackbox.judgments) {
+        try {
+          for (const row of await blackbox.judgments(sessionId)) rememberUpstream(row);
+          // Concurrent ingestion may already have materialized a beat while this
+          // session was hydrating. Apply the newly loaded results to those beats.
+          for (const beat of beats.values()) if (beat.sessionId === effectiveId(b)) {
+            await judgeBeat(bodies.get(beat.sessionId), beat, { judge: false });
+            emit({ kind: "beat", beat: wireBeat(beat) });
+          }
+        }
+        catch (e) { log("judgments", sessionId, String(e.message || e)); }
+      }
       // codex-voice:<call>:<task> handoff sessions belong to their task body
       const task = voiceTaskOf(b.clientSessionId);
       if (task) { const t = [...bodies.values()].find((x) => x.source === "codex" && x.clientSessionId === task); if (t) { b.mergedInto = t.id; t.voice = true; } }
@@ -123,6 +154,14 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
       const s = msg.data; if (!s?.id || seen.has(s.id)) return;
       try { const full = await blackbox.event(s.id); full.sessionTitle = full.sessionTitle || s.title; await ingestFull(full); }
       catch (e) { log("hydrate", s.id, String(e.message || e)); }
+    } else if (msg.kind === "judgment.appended" && judgmentSource === "blackbox") {
+      rememberUpstream(msg.data);
+      const ids = new Set(msg.data?.eventIds || (msg.data?.eventId ? [msg.data.eventId] : []));
+      for (const beat of beats.values()) {
+        if (!beat.events.some(e => ids.has(originalEventId(e.id)))) continue;
+        await judgeBeat(bodies.get(beat.sessionId), beat, { judge: false });
+        emit({ kind: "beat", beat: wireBeat(beat) });
+      }
     } else if (msg.kind === "session.updated") {
       const s = msg.data; const b = bodies.get(s.sessionId);
       if (b) { b.title = s.title || b.title; b.lastAt = s.lastSeenAt || b.lastAt; }
@@ -155,10 +194,13 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
     const others = othersFor(body);
     const idx = body.beatIds.indexOf(beat.id);
     const trail = body.beatIds.slice(Math.max(0, idx - 5), Math.max(0, idx)).map((id) => beats.get(id)?.title || "").filter(Boolean);
-    let j = judgments.get(beat.id) || null;
+    // Orbit may fold/split differently (notably voice). Use the newest available
+    // upstream result among this visual beat's recorded event IDs.
+    const native = beat.events.map(e => eventJudgments.get(originalEventId(e.id))).filter(Boolean).at(-1);
+    let j = (judgmentSource === "blackbox" ? native : null) || judgments.get(beat.id) || null;
     // code owns the known rule: only beats carrying a prompt-like event can hold Nathan's words
     const askHuman = beat.human === null;
-    if (!j && judge && cortex) j = await cortex.judge(beat.id, { text: beat.text, source: body.source, cwd: body.cwd, sessionTitle: body.title, askHuman }, trail, others);
+    if (!j && judge && cortex && judgmentSource === "shim") j = await cortex.judge(beat.id, { text: beat.text, source: body.source, cwd: body.cwd, sessionTitle: body.title, askHuman }, trail, others);
     if (j) { judgments.set(beat.id, j); touch(); }
     if (!j) {
       const kin = {};
@@ -168,20 +210,35 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
     j = { ...j };
     if (beat.human === 1) j.human = 1; else if (beat.human === 0) j.human = 0;
     beat.judgment = j;
-    const t = Date.parse(beat.t1) || beat.t1 || now();
+    const t = Number(beat.t1) || now();
+    // Each beat contributes once. Replacing a provisional cosine judgment must
+    // also replace (or retract) its resonance evidence, including on late arrival.
+    const changed = new Set();
+    for (const [key, r] of resonances) {
+      if (r.hits.some(h => h.beatId === beat.id)) {
+        r.hits = r.hits.filter(h => h.beatId !== beat.id); changed.add(key);
+      }
+    }
     for (const [oid, p] of Object.entries(j.kin || {})) {
-      if (!bodies.has(oid)) continue;
+      if (!bodies.has(oid) || related(body.id, oid)) continue;
       const hit = j.judge === "jev" ? p >= RES.hit : p >= RES.cosineHit;
       if (!hit) continue;
       const [a, c] = [body.id, oid].sort(); const key = `${a}|${c}`;
-      let r = resonances.get(key);
-      if (r && r.hits.some((h) => h.beatId === beat.id)) continue;
-      const base = r ? decayed(r.score, r.at, t) : 0;
       const gain = (j.judge === "jev" ? p : (p - RES.cosineHit) / (1 - RES.cosineHit)) * (0.5 + (j.salience ?? 1) / 4);
-      r = { a, b: c, score: Math.min(3, base + gain), at: t, judge: j.judge, since: r?.since || beat.t0, braided: !!(bodies.get(a)?.braid && bodies.get(a).braid === bodies.get(c)?.braid),
-        hits: [...(r?.hits || []).slice(-11), { beatId: beat.id, p, t: beat.t1 }] };
-      resonances.set(key, r);
-      emit({ kind: "resonance", resonance: wireRes(r, t) });
+      const r = resonances.get(key) || { a, b: c, hits: [] };
+      r.hits.push({ beatId: beat.id, p, t, gain, judge: j.judge });
+      r.hits.sort((a, b) => a.t - b.t); r.hits = r.hits.slice(-12);
+      resonances.set(key, r); changed.add(key);
+    }
+    for (const key of changed) {
+      const r = resonances.get(key);
+      r.at = Math.max(t, ...r.hits.map(h => h.t));
+      r.score = Math.min(3, r.hits.reduce((sum, h) => sum + decayed(h.gain, h.t, r.at), 0));
+      r.judge = r.hits.at(-1)?.judge || j.judge;
+      r.since = r.hits[0]?.t || t;
+      r.braided = !!(bodies.get(r.a)?.braid && bodies.get(r.a).braid === bodies.get(r.b)?.braid);
+      emit({ kind: "resonance", resonance: wireRes(r) });
+      if (!r.hits.length) resonances.delete(key);
     }
     return j;
   }
@@ -247,7 +304,7 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
   const wireBody = (b) => ({ id: b.id, source: b.source, clientSessionId: b.clientSessionId, cwd: b.cwd, project: b.project, title: b.title, parent: b.parent, linkType: b.linkType,
     voice: b.voice, alive: b.alive, startedAt: b.startedAt, lastAt: b.lastAt, endedAt: b.endedAt, braid: b.braid, head: b.head, beatIds: b.beatIds, mergedInto: b.mergedInto });
   const wireBeat = (b) => ({ id: b.id, sessionId: b.sessionId, t0: b.t0, t1: b.t1, n: b.events.length, title: b.title, text: b.text, kinds: b.kinds, human: b.human, voice: b.voice,
-    firstEventId: b.events[0]?.id, place: b.place, judgment: b.judgment && { phase: b.judgment.phase, salience: b.judgment.salience, novelty: b.judgment.novelty, human: b.judgment.human, kin: b.judgment.kin, judge: b.judgment.judge, ms: b.judgment.ms ?? null } });
+    firstEventId: b.events[0]?.id, place: b.place, judgment: b.judgment && { phase: b.judgment.phase, salience: b.judgment.salience, novelty: b.judgment.novelty, human: b.judgment.human, kin: b.judgment.kin, judge: b.judgment.judge, source: b.judgment.source || null, model: b.judgment.model || null, ms: b.judgment.ms ?? null } });
   const wireRes = (r, t = now()) => ({ id: `${r.a}|${r.b}`, a: r.a, b: r.b, score: decayed(r.score, r.at, t), judge: r.judge, since: r.since, braided: r.braided, hits: r.hits });
 
   function snapshot() {
@@ -259,7 +316,9 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
       braids: [...braids.values()], status: status() };
   }
   function status() {
-    return { blackbox: blackbox.status(), cortex: cortex ? cortex.stats() : { enabled: false }, embed: { ok: !embedErr, error: embedErr },
+    return { blackbox: blackbox.status(), cortex: judgmentSource === "blackbox"
+      ? { ...(upstreamHealth || { enabled: false }), source: "blackbox", lastMs: upstreamHealth?.lastLatencyMs ?? null, localCalls: 0 }
+      : { ...(cortex ? cortex.stats() : { enabled: false }), source: "shim" }, embed: { ok: !embedErr, error: embedErr },
       bodies: bodies.size, alive: [...bodies.values()].filter((b) => b.alive).length, beats: beats.size, resonances: resonances.size, braids: braids.size, backfilling };
   }
 
@@ -276,7 +335,7 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
   async function restore() {
     if (!persistPath || !existsSync(persistPath)) return;
     try { const d = JSON.parse(await readFile(persistPath, "utf8"));
-      for (const [k, v] of Object.entries(d.judgments || {})) judgments.set(k, v);
+      for (const [k, v] of Object.entries(d.judgments || {})) if (judgmentSource !== "blackbox" || v.source === "blackbox") judgments.set(k, v);
       for (const b of d.braids || []) braids.set(b.id, b);
     } catch (e) { log("restore", String(e.message || e)); }
   }
@@ -301,10 +360,12 @@ export function createWorld({ blackbox, cortex, embed, stars, persistPath, log =
   let ticker = null;
   async function start({ windowMs = 2 * 3600 * 1000 } = {}) {
     await restore();
+    await refreshJudgeHealth();
     blackbox.on(onStream); blackbox.start();
     const t = now();
     try { const n = await backfill(new Date(t - windowMs).toISOString(), new Date(t).toISOString()); log("backfill", n, "events"); } catch (e) { log("backfill", String(e.message || e)); }
     ticker = setInterval(async () => {
+      if (now() - healthCheckedAt >= 10000) void refreshJudgeHealth();
       for (const [sid, st] of folds) { const f = flush(st, now()); if (f) { const b = bodies.get(sid); if (b) await processBeat(b, f); } }
     }, 1000);
   }

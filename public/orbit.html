@@ -348,7 +348,7 @@ let note="";
 function setStatusNote(s){ note=s; renderStatus(); }
 function renderStatus(){ const vis=visibleBodies(); const active=vis.filter(isActive).length; const jev=status.cortex?.enabled; const bb=status.blackbox?.connected;
   document.getElementById("status").innerHTML = `<b>${active}</b> active · ${vis.length} in window · ${[...resonances.values()].filter(r=>r.score>=0.55).length} resonances · ${[...braids.values()].filter(b=>!b.closed).length} streams<br>` +
-    `<span class="dot" style="color:${bb?"#7ee0a8":"#ff6b4a"};background:${bb?"#7ee0a8":"#ff6b4a"}"></span>black box ${bb?"live":"reconnecting"} · <span class="dot" style="color:${jev?"#c98bff":GREY};background:${jev?"#c98bff":GREY}"></span>jev ${jev?`on${status.cortex?.lastMs?" · "+status.cortex.lastMs+" ms":""}`:"off · cosine only"}${status.embed&&!status.embed.ok?" · <span style='color:#ff6b4a'>ollama down</span>":""}${status.backfilling?" · backfilling":""}${note?" · "+note:""}`; }
+    `<span class="dot" style="color:${bb?"#7ee0a8":"#ff6b4a"};background:${bb?"#7ee0a8":"#ff6b4a"}"></span>black box ${bb?"live":"reconnecting"} · <span class="dot" style="color:${jev?"#c98bff":GREY};background:${jev?"#c98bff":GREY}"></span>jev ${jev?`on${status.cortex?.source==="blackbox"?" via black box":""}${status.cortex?.lastMs?" · "+status.cortex.lastMs+" ms":""}`:"off · cosine only"}${status.embed&&!status.embed.ok?" · <span style='color:#ff6b4a'>ollama down</span>":""}${status.backfilling?" · backfilling":""}${note?" · "+note:""}`; }
 
 // ---------- stream ----------
 function applySnapshot(s){ bodies.clear(); beats.clear(); resonances.clear(); braids.clear();
@@ -357,7 +357,7 @@ function connect(){
   const es = new EventSource("/api/orbit/stream"); let last=Date.now();
   es.addEventListener("snapshot", e=>{ last=Date.now(); applySnapshot(JSON.parse(e.data).snapshot); });
   es.addEventListener("body", e=>{ last=Date.now(); const b=JSON.parse(e.data).body; const old=bodies.get(b.id); bodies.set(b.id, Object.assign(old||{}, b)); draw(); if (tab==="bodies") renderPanel(); });
-  es.addEventListener("beat", e=>{ last=Date.now(); const x=JSON.parse(e.data).beat; const fresh=!beats.has(x.id); beats.set(x.id, x); const b=bodies.get(x.sessionId); if (b && !b.beatIds.includes(x.id)) b.beatIds.push(x.id); if (b) b.head = x.id;
+  es.addEventListener("beat", e=>{ last=Date.now(); const x=JSON.parse(e.data).beat; const fresh=!beats.has(x.id); beats.set(x.id, x); const b=bodies.get(x.sessionId); if (b && !b.beatIds.includes(x.id)) b.beatIds.push(x.id); if (b && fresh && (!beats.get(b.head) || x.t1 >= beats.get(b.head).t1)) b.head = x.id;
     if (fresh && !follow) { pendingNew++; const n=document.getElementById("now"); n.textContent=`back to now · ${pendingNew}`; n.style.display=""; }
     if (fresh && x.judgment?.novelty>=1.5) burst(x.sessionId); draw(); if (tab!=="bodies") renderPanel(); else renderPanel(); });
   es.addEventListener("resonance", e=>{ last=Date.now(); const r=JSON.parse(e.data).resonance; resonances.set(r.id, r); draw(); });
