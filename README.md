@@ -66,7 +66,8 @@ session on your machine as a **comet** over the idea stars:
   back on return — real lineage from Black Box, not inferred lanes;
 - **voice** is the brightest comet: the realtime voice session's utterances arrive through the
   same stream, filled dots for your words, rings for the agent's;
-- **Jev** judgments arrive from Black Box's native classifier —
+- **judgments** label each beat, if your Black Box serves them. The public version doesn't yet, so
+  Orbit runs without them: phase stays unlabeled and kinship comes from the local embeddings. They are
   phase (exploring · building · verifying · deciding · handing off · blocked · conversing),
   salience, novelty, and kinship with every other live comet;
 - kinship between comets with no common ancestor draws a **resonance** glow: a conjecture that
@@ -82,11 +83,9 @@ events. Older or unjudged beats retain cosine kinship, labelled as such. Orbit d
 not make provider calls or classify historical events, even if its environment has
 a `TYPESAFE_API_KEY`. Black Box down → it reconnects and keeps the last picture.
 
-On Nathan's Mac, ClickStack owns ports 4317/4318. The persistent local Orbit service
-runs at **http://127.0.0.1:4325/orbit** from this checkout via
-`com.nathan.constellate-orbit`. For a manual run, use `HOST=127.0.0.1 PORT=4325 npm start`
-only after stopping that LaunchAgent. The native classifier health appears in
-`/api/orbit/status` with `source: blackbox` and `localCalls: 0`.
+Port 4317 is also the OpenTelemetry default. If a collector already has it, run
+`PORT=4325 npm start` and open http://localhost:4325/orbit. `/api/orbit/status` shows whether
+Black Box, the embeddings and the judgments are reachable.
 
 Design and the proposed Black Box-side changes (a native cortex stage, a richer stream):
 [`docs/superpowers/specs/2026-09-21-orbit-design.md`](docs/superpowers/specs/2026-09-21-orbit-design.md).
@@ -101,7 +100,7 @@ Design and the proposed Black Box-side changes (a native cortex stage, a richer 
 | **Layout** | d3 force simulation | same-thread stars share a gravity well |
 | **Dream pass** | name threads · propose mashups · flag graduations | `claude -p` (Sonnet), via your existing Claude Code auth |
 | **Orbit** | live sessions as comets, lineage, resonance, braids | Black Box SSE (`:8766`) → `orbit/` → `/api/orbit/stream` |
-| **Cortex** | phase · salience · novelty · kinship per recorded beat | native Black Box judgments; Orbit makes no hosted classifier calls |
+| **Cortex** | phase · salience · novelty · kinship per recorded beat | Black Box judgments when served (not in the public version yet); Orbit makes no hosted classifier calls |
 
 The stars' **positions** come from local embeddings — Anthropic has no embeddings
 endpoint, so that layer stays local on purpose. Claude does the **synthesis**: the
@@ -140,11 +139,11 @@ All via environment variables:
 | Var | Default | Notes |
 |---|---|---|
 | `HOST` | `127.0.0.1` | bind address; loopback by default |
-| `PORT` | `4317` | bind port; use `4325` alongside ClickStack |
+| `PORT` | `4317` | bind port; use another, such as `4325`, if an OpenTelemetry collector has it |
 | `OLLAMA_HOST` | `http://localhost:11434` | local embedding server |
 | `EMBED_MODEL` | `nomic-embed-text` | any Ollama embedding model |
 | `DREAM_MODEL` | `claude-sonnet-4-6` | model for the dream pass |
-| `BLACKBOX_URL` | `http://127.0.0.1:8766` | Black Box (sba-agentic) base URL |
+| `BLACKBOX_URL` | `http://127.0.0.1:8766` | Black Box base URL |
 | `ORBIT` | `1` | `0` disables the orbit subscriber entirely |
 | `ORBIT_WINDOW_MIN` | `120` | minutes of Black Box history replayed at start |
 
